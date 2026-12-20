@@ -27,30 +27,21 @@ if [ -z "$ANSH_USER" ] || [ -z "$ANSH_PASS" ]; then
   exit 1
 fi
 
-# Dependencies check
 if ! command -v curl >/dev/null 2>&1; then
-  echo "[*] Installing curl..."
   apt-get update -y && apt-get install -y curl ca-certificates
 fi
-
 if ! command -v ss >/dev/null 2>&1; then
-  echo "[*] Installing iproute2 (for port detection)..."
   apt-get update -y && apt-get install -y iproute2
 fi
-
 if ! command -v node >/dev/null 2>&1; then
-  echo "[*] Node.js nahi mila, installing Node.js 20..."
   apt-get update -y && apt-get install -y ca-certificates gnupg
   curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
   apt-get install -y nodejs
 fi
 
-# Read existing config (prevents proxy loop on reinstall)
 OLD_LISTEN=""
-OLD_TARGET=""
 if [ -f "$CONFIG_FILE" ]; then
   OLD_LISTEN="$(grep -E '^LISTEN_PORT=' "$CONFIG_FILE" | head -n1 | cut -d'=' -f2- | tr -d '"'\''[:space:]' || true)"
-  OLD_TARGET="$(grep -E '^TARGET_PORT=' "$CONFIG_FILE" | head -n1 | cut -d'=' -f2- | tr -d '"'\''[:space:]' || true)"
 fi
 
 is_valid_port() {
@@ -80,7 +71,6 @@ is_http_port() {
 detect_target_from_cloudflared() {
   local dom="$1"
   [ -z "$dom" ] && return 0
-
   local files=()
   for f in /etc/cloudflared/config.yml /etc/cloudflared/*.yml /etc/cloudflared/*.yaml /root/.cloudflared/config.yml; do
     [ -f "$f" ] && files+=("$f")
@@ -99,7 +89,6 @@ detect_target_from_cloudflared() {
         }
       }
     ' "$cf" 2>/dev/null | head -n1 || true)"
-
     port="$(printf '%s' "$line" | sed -nE 's#.*http://(localhost|127\.0\.0\.1|0\.0\.0\.0):([0-9]+).*#\2#p' | head -n1 || true)"
     if is_valid_port "$port" && ! is_ignored_port "$port" && [ "$port" != "$OLD_LISTEN" ]; then
       if is_port_in_use "$port" && is_http_port "$port"; then
@@ -114,7 +103,6 @@ detect_target_from_nginx() {
   local dom="$1"
   [ -z "$dom" ] && return 0
   [ ! -d /etc/nginx ] && return 0
-
   local port
   for conf in /etc/nginx/sites-enabled/* /etc/nginx/conf.d/*.conf; do
     [ -f "$conf" ] || continue
@@ -136,7 +124,6 @@ detect_target_from_nginx() {
   done
 }
 
-# Collect all active HTTP listening ports
 ALL_HTTP_PORTS=()
 while IFS= read -r p; do
   [ -z "$p" ] && continue
@@ -145,12 +132,8 @@ while IFS= read -r p; do
       ALL_HTTP_PORTS+=("$p")
     fi
   fi
-done < <(
-  ss -tln 2>/dev/null | tail -n +2 \
-    | awk '{print $4}' | grep -oE '[0-9]+$' | sort -un || true
-)
+done < <(ss -tln 2>/dev/null | tail -n +2 | awk '{print $4}' | grep -oE '[0-9]+$' | sort -un || true)
 
-# 1) Determine TARGET_PORT (Backend Website Port)
 TARGET_PORT=""
 TARGET_SOURCE="manual"
 if is_valid_port "$TARGET_ARG"; then
@@ -158,15 +141,11 @@ if is_valid_port "$TARGET_ARG"; then
 else
   echo "[*] Auto-detecting active website backend port..."
   TARGET_PORT="$(detect_target_from_cloudflared "$ANSH_DOMAIN" || true)"
-  if [ -n "$TARGET_PORT" ]; then
-    TARGET_SOURCE="Cloudflare Tunnel config"
-  fi
+  [ -n "$TARGET_PORT" ] && TARGET_SOURCE="Cloudflare Tunnel config"
 
   if [ -z "$TARGET_PORT" ]; then
     TARGET_PORT="$(detect_target_from_nginx "$ANSH_DOMAIN" || true)"
-    if [ -n "$TARGET_PORT" ]; then
-      TARGET_SOURCE="Nginx config"
-    fi
+    [ -n "$TARGET_PORT" ] && TARGET_SOURCE="Nginx config"
   fi
 
   if [ -z "$TARGET_PORT" ] && [ "${#ALL_HTTP_PORTS[@]}" -gt 0 ]; then
@@ -179,20 +158,15 @@ else
         fi
       done
     done
-    if [ -z "$TARGET_PORT" ]; then
-      TARGET_PORT="${ALL_HTTP_PORTS[0]}"
-      TARGET_SOURCE="auto HTTP scan"
-    fi
+    [ -z "$TARGET_PORT" ] && TARGET_PORT="${ALL_HTTP_PORTS[0]}" && TARGET_SOURCE="auto HTTP scan"
   fi
 fi
 
 if ! is_valid_port "$TARGET_PORT"; then
   echo "[ERROR] Koi active HTTP website port auto-detect nahi hua."
-  echo "        Check karo: sudo ss -tulpn | grep LISTEN"
   exit 1
 fi
 
-# 2) Determine LISTEN_PORT (Public DDoS Agent Port)
 LISTEN_PORT=""
 LISTEN_SOURCE="manual"
 if is_valid_port "$LISTEN_ARG"; then
@@ -212,38 +186,51 @@ else
   fi
 fi
 
-if ! is_valid_port "$LISTEN_PORT"; then
-  echo "[ERROR] Koi free listen port (8081-8200) nahi mila."
+if ! is_valid_port "$LISTEN_PORT" || [ "$LISTEN_PORT" = "$TARGET_PORT" ]; then
+  echo "[ERROR] Valid free LISTEN_PORT nahi mila."
   exit 1
 fi
 
-if [ "$LISTEN_PORT" = "$TARGET_PORT" ]; then
-  echo "[ERROR] Proxy loop roka gaya: LISTEN_PORT aur TARGET_PORT dono ($LISTEN_PORT) same nahi ho sakte."
-  exit 1
-fi
+# Kernel-level SYN Flood & DDoS Protection
+echo "[*] Applying Linux Kernel DDoS protection (SYN cookies & backlog)..."
+cat > /etc/sysctl.d/99-ansh-ddos.conf <<'EOF'
+net.ipv4.tcp_syncookies = 1
+net.ipv4.tcp_max_syn_backlog = 4096
+net.ipv4.tcp_synack_retries = 2
+net.ipv4.tcp_syn_retries = 2
+net.ipv4.conf.all.rp_filter = 1
+net.ipv4.conf.default.rp_filter = 1
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.all.send_redirects = 0
+net.core.somaxconn = 4096
+EOF
+sysctl --system >/dev/null 2>&1 || true
 
-# Download agent.js safely
+# Download agent.js
 mkdir -p "$INSTALL_DIR"
-echo "[*] Downloading agent.js from ${PANEL_URL}/agent.js ..."
+echo "[*] Downloading real Layer-7 agent.js..."
 curl -fsSL "${PANEL_URL}/agent.js" -o "${INSTALL_DIR}/agent.js.tmp"
 mv "${INSTALL_DIR}/agent.js.tmp" "${INSTALL_DIR}/agent.js"
 
-# Write config.env using exact agent.js variables
+# Write full config.env (exact vars required by agent.js)
 cat > "$CONFIG_FILE" <<EOF
-ANSH_USER="${ANSH_USER}"
-ANSH_PASS="${ANSH_PASS}"
-LISTEN_PORT="${LISTEN_PORT}"
-TARGET_PORT="${TARGET_PORT}"
-ANSH_DOMAIN="${ANSH_DOMAIN}"
-PANEL_URL="${PANEL_URL}"
-FIREBASE_URL="${FIREBASE_URL}"
+FIREBASE_DB_URL=${FIREBASE_URL}
+FIREBASE_URL=${FIREBASE_URL}
+ANSH_USER=${ANSH_USER}
+ANSH_PASS=${ANSH_PASS}
+LISTEN_PORT=${LISTEN_PORT}
+TARGET_HOST=127.0.0.1
+TARGET_PORT=${TARGET_PORT}
+SITE_DOMAIN=${ANSH_DOMAIN}
+ANSH_DOMAIN=${ANSH_DOMAIN}
+PANEL_URL=${PANEL_URL}
 EOF
 chmod 600 "$CONFIG_FILE"
 
-# Write systemd service
 cat > "$SERVICE_FILE" <<EOF
 [Unit]
-Description=PAID ANSH DDOS PROTECTION Agent
+Description=PAID ANSH DDOS PROTECTION Agent (Real Layer-7 Shield)
 After=network.target
 
 [Service]
@@ -254,6 +241,7 @@ Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ExecStart=/usr/bin/env node ${INSTALL_DIR}/agent.js
 Restart=always
 RestartSec=3
+LimitNOFILE=65535
 
 [Install]
 WantedBy=multi-user.target
@@ -265,31 +253,21 @@ systemctl restart "$SERVICE_NAME"
 
 sleep 2
 if ! systemctl is-active --quiet "$SERVICE_NAME"; then
-  echo "[ERROR] ${SERVICE_NAME} start nahi ho payi! Recent logs:"
+  echo "[ERROR] ${SERVICE_NAME} start nahi hui! Logs:"
   journalctl -u "$SERVICE_NAME" -n 25 --no-pager || true
   exit 1
 fi
 
-OTHER_PORTS=""
-for p in "${ALL_HTTP_PORTS[@]:-}"; do
-  if [ -n "$p" ] && [ "$p" != "$TARGET_PORT" ]; then
-    OTHER_PORTS="${OTHER_PORTS} ${p}"
-  fi
-done
-
 echo ""
 echo "======================================================"
-echo "  PAID ANSH DDOS PROTECTION - INSTALLED!"
+echo "  PAID ANSH DDOS PROTECTION - REAL SHIELD ACTIVE!"
 echo "======================================================"
 echo "  Domain           : ${ANSH_DOMAIN:-N/A}"
 echo "  Listen Port      : ${LISTEN_PORT} (${LISTEN_SOURCE})"
 echo "  Target Port      : ${TARGET_PORT} (${TARGET_SOURCE})"
+echo "  Kernel Hardening : ENABLED (SYN Cookies + Backlog)"
+echo "  Layer-7 Shield   : Rate Limit + Auto-Ban + PoW Cookie"
 echo "  Service Status   : RUNNING (${SERVICE_NAME})"
 echo "  Tunnel URL       : http://localhost:${LISTEN_PORT}"
 echo "======================================================"
-if [ -n "$OTHER_PORTS" ]; then
-  echo "  [NOTE] Other active HTTP ports found:${OTHER_PORTS}"
-  echo "  Agar tumhari site kisi aur port (e.g. 8000) par hai,"
-  echo "  toh command mein \"auto\" \"auto\" ki jagah \"${LISTEN_PORT}\" \"<PORT>\" bhejna."
-fi
 echo ""
