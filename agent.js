@@ -1,413 +1,266 @@
-/**
- * PAID ANSH DDOS PROTECTION — VPS Reverse Proxy Agent
- * Zero external npm dependencies (Pure Node.js)
- * Features:
- * - Direct 24/7 Firebase Realtime Database Sync
- * - Cloudflare-Style Human Verification (Auto Light/Dark Theme)
- * - 1-Hour Signed Human Pass Cookie
- * - Configurable Per-IP Rate Limit (Default 4 req/sec)
- * - Automatic Silent Bypass when credentials change or shield is OFF
- */
-
 const http = require("http");
 const https = require("https");
-const crypto = require("crypto");
 const net = require("net");
+const crypto = require("crypto");
 
-const FIREBASE_DB_URL = (process.env.FIREBASE_DB_URL || "https://ansh-ddos-protection-default-rtdb.asia-southeast1.firebasedatabase.app").replace(/\/$/, "");
-const ANSH_USER = process.env.ANSH_USER || "";
-const ANSH_PASS = process.env.ANSH_PASS || "";
-const LISTEN_PORT = Number(process.env.LISTEN_PORT || 80);
-const TARGET_HOST = process.env.TARGET_HOST || "127.0.0.1";
-const TARGET_PORT = Number(process.env.TARGET_PORT || 3000);
-const DEFAULT_DOMAIN = process.env.SITE_DOMAIN || "Protected Website";
-
-if (!ANSH_USER || !ANSH_PASS) {
-  console.error("[ANSH-AGENT] Missing ANSH_USER or ANSH_PASS environment variables.");
-  process.exit(1);
-}
+// Config from /opt/ansh-ddos-agent/config.env
+const FIREBASE_DB_URL = (process.env.FIREBASE_DB_URL || process.env.FIREBASE_URL || "").replace(/\/+$/, "");
+const ANSH_USER = (process.env.ANSH_USER || "").trim();
+const ANSH_PASS = (process.env.ANSH_PASS || "").trim();
+const LISTEN_PORT = Number(process.env.LISTEN_PORT || 8081);
+const TARGET_HOST = (process.env.TARGET_HOST || "127.0.0.1").trim();
+const TARGET_PORT = Number(process.env.TARGET_PORT || 80);
+const SITE_DOMAIN = (process.env.SITE_DOMAIN || process.env.ANSH_DOMAIN || "Protected Site").trim();
 
 const CRED_KEY = crypto.createHash("sha256").update(`${ANSH_USER}:${ANSH_PASS}`).digest("hex");
-const SERVER_SECRET = crypto.createHash("sha256").update(CRED_KEY + ":" + crypto.randomBytes(16).toString("hex")).digest("hex");
+const COOKIE_SECRET = crypto.createHash("sha256").update(`ansh-shield:${ANSH_USER}:${ANSH_PASS}:v2`).digest("hex");
+const COOKIE_NAME = "__ansh_shield";
 
-// Live synced state (starts in Silent Bypass until Firebase confirms protectionOn = true)
-let state = {
-  connected: false,
-  protectionOn: false,
-  domain: DEFAULT_DOMAIN,
-  rateLimit: 4,
-  passDuration: 3600
-};
+const MAX_CONN_PER_IP = 40;
+const BAN_DURATION_MS = 5 * 60 * 1000;
+const COOKIE_TTL_SEC = 1800; // 30 min
+const POW_PREFIX = "000";
 
-let stats = {
+let shieldOn = true;
+let rateLimit = 4;
+
+const stats = {
   totalRequests: 0,
   blockedRequests: 0,
   verifiedHumans: 0
 };
 
-// In-memory rate limiter per IP
-const ipHits = new Map();
-setInterval(() => {
-  const now = Date.now();
-  for (const [ip, rec] of ipHits.entries()) {
-    if (now - rec.windowStart > 10000) ipHits.delete(ip);
+const activeConns = new Map();
+const rateMap = new Map();
+const strikeMap = new Map();
+const bannedIps = new Map();
+
+const BAD_UA_REGEX = /(curl\/|wget\/|python-requests|python-urllib|go-http-client|scrapy|libwww-perl|apachebench|wrk\/|siege|hulk|slowloris|masscan|zgrab|nikto|sqlmap)/i;
+
+// Deterministic fast hash (works identically in browser on HTTP & HTTPS)
+function anshHash(str) {
+  let h1 = 0xdeadbeef ^ str.length;
+  let h2 = 0x41c6ce57 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
   }
-}, 15000);
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
+}
+
+function hmacHex(data) {
+  return crypto.createHmac("sha256", COOKIE_SECRET).update(data).digest("hex");
+}
 
 function getClientIp(req) {
+  const cf = req.headers["cf-connecting-ip"];
+  if (cf && typeof cf === "string") return cf.trim().replace(/^::ffff:/, "");
   const xff = req.headers["x-forwarded-for"];
-  if (xff) return String(xff).split(",")[0].trim();
-  return (req.socket.remoteAddress || "0.0.0.0").replace(/^::ffff:/, "");
+  if (xff && typeof xff === "string") return xff.split(",")[0].trim().replace(/^::ffff:/, "");
+  return String(req.socket?.remoteAddress || "0.0.0.0").replace(/^::ffff:/, "");
 }
 
-function ipHash(ip) {
-  return crypto.createHash("sha256").update(ip + ":" + SERVER_SECRET).digest("hex").slice(0, 16);
+function parseCookies(cookieHeader) {
+  const out = {};
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx > 0) {
+      out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return out;
 }
 
-function signData(payload) {
-  return crypto.createHmac("sha256", SERVER_SECRET).update(payload).digest("hex").slice(0, 32);
+function makeShieldCookie(ip, ua) {
+  const exp = Math.floor(Date.now() / 1000) + COOKIE_TTL_SEC;
+  const uaHash = anshHash(String(ua || ""));
+  const sig = hmacHex(`${exp}:${ip}:${uaHash}`).slice(0, 32);
+  return `${exp}.${sig}`;
 }
 
-function parseCookies(req) {
-  const list = {};
-  const rc = req.headers.cookie;
-  if (!rc) return list;
-  rc.split(";").forEach((c) => {
-    const idx = c.indexOf("=");
-    if (idx > 0) list[c.slice(0, idx).trim()] = decodeURIComponent(c.slice(idx + 1).trim());
-  });
-  return list;
+function isValidShieldCookie(req, ip) {
+  const cookies = parseCookies(req.headers.cookie);
+  const val = cookies[COOKIE_NAME];
+  if (!val) return false;
+  const parts = val.split(".");
+  if (parts.length !== 2) return false;
+  const exp = Number(parts[0]);
+  if (!exp || exp < Math.floor(Date.now() / 1000)) return false;
+  const uaHash = anshHash(String(req.headers["user-agent"] || ""));
+  const expected = hmacHex(`${exp}:${ip}:${uaHash}`).slice(0, 32);
+  try {
+    return crypto.timingSafeEqual(Buffer.from(parts[1]), Buffer.from(expected));
+  } catch {
+    return false;
+  }
 }
 
-function hasValidHumanPass(req, ip) {
-  const cookies = parseCookies(req);
-  const raw = cookies.__ansh_pass;
-  if (!raw) return false;
-  const parts = raw.split(".");
-  if (parts.length !== 3) return false;
-  const [expStr, iHash, sig] = parts;
-  const exp = Number(expStr);
-  if (!exp || Date.now() > exp) return false;
-  if (iHash !== ipHash(ip)) return false;
-  const expected = signData(`${expStr}.${iHash}`);
-  return sig === expected;
-}
-
-function createHumanPassCookie(ip) {
-  const exp = Date.now() + state.passDuration * 1000;
-  const iHash = ipHash(ip);
-  const sig = signData(`${exp}.${iHash}`);
-  const val = `${exp}.${iHash}.${sig}`;
-  return `__ansh_pass=${val}; Max-Age=${state.passDuration}; Path=/; HttpOnly; SameSite=Lax`;
-}
-
-function createChallengeToken(ip) {
+function makeChallengeNonce(ip) {
   const ts = Date.now();
-  const nonce = crypto.randomBytes(6).toString("hex");
-  const iHash = ipHash(ip);
-  const sig = signData(`chal.${ts}.${nonce}.${iHash}`);
-  return `${ts}.${nonce}.${iHash}.${sig}`;
+  const rnd = crypto.randomBytes(6).toString("hex");
+  const sig = hmacHex(`nonce:${ts}:${rnd}:${ip}`).slice(0, 24);
+  return `${ts}.${rnd}.${sig}`;
 }
 
-function fnv1a(str) {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(16);
+function verifyChallenge(nonce, sol, ip) {
+  if (typeof nonce !== "string" || typeof sol !== "string") return false;
+  const parts = nonce.split(".");
+  if (parts.length !== 3) return false;
+  const ts = Number(parts[0]);
+  if (!ts || Date.now() - ts > 5 * 60 * 1000) return false;
+  const expectedSig = hmacHex(`nonce:${ts}:${parts[1]}:${ip}`).slice(0, 24);
+  if (parts[2] !== expectedSig) return false;
+  return anshHash(`${nonce}:${sol}`).startsWith(POW_PREFIX);
 }
 
-function verifyChallengeToken(token, proof, ip) {
-  if (!token || !proof) return false;
-  const parts = String(token).split(".");
-  if (parts.length !== 4) return false;
-  const [tsStr, nonce, iHash, sig] = parts;
-  const ts = Number(tsStr);
-  if (!ts || Date.now() - ts > 120000) return false; // 2 min max challenge age
-  if (iHash !== ipHash(ip)) return false;
-  if (sig !== signData(`chal.${tsStr}.${nonce}.${iHash}`)) return false;
-  const expectedProof = fnv1a(`${nonce}:PAID_ANSH:${tsStr}`);
-  return proof === expectedProof;
-}
-
-function checkRateLimit(ip, isVerified) {
+function checkRateAndBan(ip) {
   const now = Date.now();
-  let rec = ipHits.get(ip);
-  if (!rec || now - rec.windowStart >= 1000) {
-    rec = { windowStart: now, count: 0 };
-    ipHits.set(ip, rec);
+  const banUntil = bannedIps.get(ip);
+  if (banUntil && now < banUntil) return "banned";
+
+  let entry = rateMap.get(ip);
+  if (!entry || now - entry.windowStart >= 1000) {
+    entry = { count: 1, windowStart: now };
+    rateMap.set(ip, entry);
+    return "ok";
   }
-  rec.count++;
-  // Strict panel rateLimit (default 4 req/sec) for unverified visitors;
-  // allow normal asset bursts (10x) for already-verified humans so CSS/JS/images load smoothly.
-  const limit = isVerified ? Math.max(20, state.rateLimit * 10) : state.rateLimit;
-  return rec.count <= limit;
+
+  entry.count++;
+  const limit = Math.max(1, Number(rateLimit) || 4);
+
+  if (entry.count > limit * 3) {
+    bannedIps.set(ip, now + BAN_DURATION_MS);
+    return "banned";
+  }
+
+  if (entry.count > limit) {
+    const strikes = (strikeMap.get(ip) || 0) + 1;
+    strikeMap.set(ip, strikes);
+    if (strikes >= 4) {
+      bannedIps.set(ip, now + BAN_DURATION_MS);
+      strikeMap.delete(ip);
+      return "banned";
+    }
+    return "limited";
+  }
+
+  return "ok";
 }
 
-function escHtml(s) {
-  return String(s || "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
-}
-
-// CLOUDFLARE-STYLE HUMAN VERIFICATION PAGE (AUTO LIGHT/DARK THEME)
-function renderCloudflareChallenge(host, ip, token, originalUrl) {
-  const rayId = crypto.randomBytes(8).toString("hex");
-  const displayDomain = escHtml(host || state.domain);
-  const safeNext = escHtml(originalUrl || "/");
+function challengeHtml(nonce, ip) {
+  const rayId = crypto.randomBytes(4).toString("hex").toUpperCase();
+  const safeDomain = SITE_DOMAIN.replace(/[<>&"']/g, "");
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Just a moment...</title>
+  <title>Security Check - ${safeDomain}</title>
   <style>
-    :root {
-      --bg: #ffffff;
-      --text: #313131;
-      --muted: #595959;
-      --box-bg: #fafafa;
-      --box-border: #e0e0e0;
-      --chk-border: #6d6d6d;
-      --chk-bg: #ffffff;
-      --divider: #e5e5e5;
-      --accent: #0051c3;
-      --green: #038127;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #1c1c1c;
-        --text: #d9d9d9;
-        --muted: #a6a6a6;
-        --box-bg: #232323;
-        --box-border: #3d3d3d;
-        --chk-border: #8a8a8a;
-        --chk-bg: #1c1c1c;
-        --divider: #333333;
-        --accent: #38bdf8;
-        --green: #22c55e;
-      }
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: #0d1117; color: #e6edf3; padding: 16px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
-    .main-wrap {
-      width: 100%;
-      max-width: 780px;
-      margin: 7.5rem auto 2rem;
-      padding: 0 24px;
+    .card {
+      background: #161b22; border: 1px solid #30363d; border-radius: 14px;
+      padding: 28px; max-width: 420px; width: 100%;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.65);
     }
-    .domain-title {
-      font-size: 2rem;
-      font-weight: 600;
-      line-height: 1.25;
-      margin-bottom: 10px;
-      word-break: break-word;
+    .brand { font-size: 12px; letter-spacing: 1px; color: #58a6ff; font-weight: 800; margin-bottom: 8px; }
+    h1 { font-size: 22px; margin-bottom: 8px; color: #fff; }
+    p { font-size: 14px; color: #8b949e; margin-bottom: 20px; }
+    .box-btn {
+      display: flex; align-items: center; gap: 14px; background: #0d1117;
+      border: 1px solid #30363d; border-radius: 10px; padding: 14px 16px;
+      cursor: pointer; user-select: none;
     }
-    .subtitle {
-      font-size: 1.05rem;
-      font-weight: 500;
-      color: var(--text);
-      margin-bottom: 24px;
+    .box-btn:hover { border-color: #58a6ff; }
+    .sq {
+      width: 24px; height: 24px; border: 2px solid #8b949e; border-radius: 6px;
+      display: flex; align-items: center; justify-content: center; font-weight: 700;
     }
-    .cf-box {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      width: 100%;
-      max-width: 320px;
-      min-height: 68px;
-      padding: 12px 16px;
-      background: var(--box-bg);
-      border: 1px solid var(--box-border);
-      border-radius: 4px;
-      margin-bottom: 24px;
-      user-select: none;
-    }
-    .cf-left {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      cursor: pointer;
-    }
-    .cb-wrap {
-      width: 28px;
-      height: 28px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .cb-box {
-      width: 24px;
-      height: 24px;
-      border: 2px solid var(--chk-border);
-      border-radius: 3px;
-      background: var(--chk-bg);
-      transition: border-color 0.15s;
-    }
-    .cf-left:hover .cb-box { border-color: var(--accent); }
-    .spinner {
-      width: 24px;
-      height: 24px;
-      border: 3px solid rgba(56, 189, 248, 0.25);
-      border-top-color: var(--accent);
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-      display: none;
-    }
-    .check-ok {
-      width: 26px;
-      height: 26px;
-      border-radius: 50%;
-      background: var(--green);
-      color: #fff;
-      display: none;
-      align-items: center;
-      justify-content: center;
-      font-size: 15px;
-      font-weight: 900;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .cb-label {
-      font-size: 0.92rem;
-      font-weight: 500;
-      color: var(--text);
-    }
-    .cf-brand {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      text-align: right;
-      gap: 2px;
-    }
-    .cf-brand-top {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      font-size: 0.78rem;
-      font-weight: 800;
-      letter-spacing: 0.5px;
-      color: var(--text);
-    }
-    .cf-brand-sub {
-      font-size: 0.65rem;
-      color: var(--muted);
-    }
-    .note {
-      font-size: 0.94rem;
-      color: var(--muted);
-      line-height: 1.5;
-    }
-    footer {
-      width: 100%;
-      max-width: 780px;
-      margin: 0 auto;
-      padding: 18px 24px 28px;
-      border-top: 1px solid var(--divider);
-      font-size: 0.8rem;
-      color: var(--muted);
-      text-align: center;
-    }
-    .ray { font-family: monospace; margin-bottom: 6px; }
-    .powered strong { color: var(--text); letter-spacing: 0.4px; }
-    @media (max-width: 520px) {
-      .main-wrap { margin-top: 4rem; }
-      .domain-title { font-size: 1.6rem; }
+    .meta {
+      margin-top: 18px; font-size: 12px; color: #6e7681;
+      display: flex; justify-content: space-between; gap: 8px;
     }
   </style>
 </head>
 <body>
-  <main class="main-wrap">
-    <h1 class="domain-title">${displayDomain}</h1>
-    <p class="subtitle">Verify you are human by completing the action below.</p>
-
-    <div class="cf-box" id="verifyBox">
-      <div class="cf-left" id="verifyTrigger" role="button" tabindex="0" aria-label="Verify you are human">
-        <div class="cb-wrap">
-          <div class="cb-box" id="cbBox"></div>
-          <div class="spinner" id="cbSpin"></div>
-          <div class="check-ok" id="cbOk">&#10003;</div>
-        </div>
-        <span class="cb-label" id="cbLabel">Verify you are human</span>
-      </div>
-      <div class="cf-brand">
-        <div class="cf-brand-top">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--accent)">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-            <path d="M9 12l2 2 4-4"></path>
-          </svg>
-          <span>PAID ANSH</span>
-        </div>
-        <div class="cf-brand-sub">DDoS Protection</div>
-      </div>
+  <div class="card">
+    <div class="brand">PAID ANSH DDOS PROTECTION</div>
+    <h1>Verify you are human</h1>
+    <p>${safeDomain} par jaane se pehle security check complete karein.</p>
+    <div id="btn" class="box-btn" role="button" tabindex="0">
+      <div id="sq" class="sq"></div>
+      <span id="txt" style="font-size:15px;font-weight:600;">I am human</span>
     </div>
-
-    <p class="note">${displayDomain} needs to review the security of your connection before proceeding.</p>
-  </main>
-
-  <footer>
-    <div class="ray">Ray ID: <code>${rayId}</code> &bull; Your IP: <code>${escHtml(ip)}</code></div>
-    <div class="powered">Performance &amp; security by <strong>PAID ANSH DDOS PROTECTION</strong></div>
-  </footer>
-
+    <div class="meta">
+      <span>IP: ${ip}</span>
+      <span>Ray ID: ${rayId}</span>
+    </div>
+  </div>
   <script>
     (function () {
-      var token = ${JSON.stringify(token)};
-      var nextUrl = ${JSON.stringify(safeNext)};
-      var busy = false;
-
-      function fnv1a(str) {
-        var h = 2166136261;
-        for (var i = 0; i < str.length; i++) {
-          h ^= str.charCodeAt(i);
-          h = Math.imul(h, 16777619);
+      const nonce = ${JSON.stringify(nonce)};
+      const prefix = ${JSON.stringify(POW_PREFIX)};
+      function anshHash(str) {
+        let h1 = 0xdeadbeef ^ str.length;
+        let h2 = 0x41c6ce57 ^ str.length;
+        for (let i = 0; i < str.length; i++) {
+          const ch = str.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 2654435761);
+          h2 = Math.imul(h2 ^ ch, 1597334677);
         }
-        return (h >>> 0).toString(16);
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return (h2 >>> 0).toString(16).padStart(8, "0") + (h1 >>> 0).toString(16).padStart(8, "0");
       }
+      let busy = false;
+      const btn = document.getElementById("btn");
+      const sq = document.getElementById("sq");
+      const txt = document.getElementById("txt");
 
-      function runCheck() {
+      btn.addEventListener("click", function () {
         if (busy) return;
         busy = true;
-        document.getElementById("cbBox").style.display = "none";
-        document.getElementById("cbSpin").style.display = "block";
-        document.getElementById("cbLabel").textContent = "Verifying...";
+        sq.style.borderColor = "#58a6ff";
+        sq.textContent = "...";
+        txt.textContent = "Verifying browser...";
 
-        var parts = token.split(".");
-        var proof = fnv1a(parts[1] + ":PAID_ANSH:" + parts[0]);
-
-        setTimeout(function () {
-          fetch("/__ansh_verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ token: token, proof: proof })
-          })
-          .then(function (r) {
-            if (!r.ok) throw new Error("Failed");
-            document.getElementById("cbSpin").style.display = "none";
-            document.getElementById("cbOk").style.display = "flex";
-            document.getElementById("cbLabel").textContent = "Success!";
-            setTimeout(function () {
-              window.location.replace(nextUrl);
-            }, 450);
-          })
-          .catch(function () {
+        setTimeout(async function () {
+          let n = 0;
+          while (!anshHash(nonce + ":" + n).startsWith(prefix)) { n++; }
+          try {
+            const res = await fetch("/__ansh_verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ nonce: nonce, sol: String(n) })
+            });
+            const data = await res.json();
+            if (data && data.ok) {
+              sq.style.background = "#238636";
+              sq.style.borderColor = "#238636";
+              sq.style.color = "#fff";
+              sq.textContent = "✓";
+              txt.textContent = "Verified! Redirecting...";
+              btn.style.borderColor = "#238636";
+              setTimeout(() => location.reload(), 400);
+            } else {
+              throw new Error("failed");
+            }
+          } catch (e) {
             busy = false;
-            document.getElementById("cbSpin").style.display = "none";
-            document.getElementById("cbBox").style.display = "block";
-            document.getElementById("cbLabel").textContent = "Retry verification";
-          });
-        }, 900);
-      }
-
-      var trigger = document.getElementById("verifyTrigger");
-      trigger.addEventListener("click", runCheck);
-      trigger.addEventListener("keydown", function (e) {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); runCheck(); }
+            sq.style.borderColor = "#f85149";
+            sq.textContent = "!";
+            txt.textContent = "Verification failed, try again";
+          }
+        }, 250);
       });
     })();
   </script>
@@ -415,129 +268,64 @@ function renderCloudflareChallenge(host, ip, token, originalUrl) {
 </html>`;
 }
 
-// PROXY REQUEST TO ORIGIN SERVER
-function proxyRequest(req, res) {
-  const options = {
-    hostname: TARGET_HOST,
-    port: TARGET_PORT,
-    path: req.url,
-    method: req.method,
-    headers: {
-      ...req.headers,
-      "x-forwarded-for": getClientIp(req)
-    }
-  };
+function proxyToBackend(req, res, ip) {
+  const headers = { ...req.headers };
+  headers["x-forwarded-for"] = headers["x-forwarded-for"] ? `${headers["x-forwarded-for"]}, ${ip}` : ip;
+  headers["x-real-ip"] = ip;
 
-  const proxyReq = http.request(options, (proxyRes) => {
-    res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
-    proxyRes.pipe(res, { end: true });
-  });
+  const proxyReq = http.request(
+    {
+      hostname: TARGET_HOST,
+      port: TARGET_PORT,
+      path: req.url,
+      method: req.method,
+      headers
+    },
+    (proxyRes) => {
+      res.writeHead(proxyRes.statusCode || 502, proxyRes.headers);
+      proxyRes.pipe(res);
+    }
+  );
 
   proxyReq.on("error", () => {
     if (!res.headersSent) {
       res.writeHead(502, { "Content-Type": "text/plain" });
-      res.end("502 Bad Gateway — Origin server unreachable (" + TARGET_HOST + ":" + TARGET_PORT + ")");
+      res.end("502 Bad Gateway - Backend server unreachable");
     }
   });
 
-  req.pipe(proxyReq, { end: true });
+  req.pipe(proxyReq);
 }
 
-// FIREBASE SYNC (EVERY 5 SECONDS)
-function firebaseRequest(method, path, bodyObj) {
-  return new Promise((resolve) => {
-    const urlObj = new URL(FIREBASE_DB_URL + path);
-    const payload = bodyObj ? JSON.stringify(bodyObj) : null;
-    const req = https.request({
-      hostname: urlObj.hostname,
-      path: urlObj.pathname + urlObj.search,
-      method,
-      headers: payload ? {
-        "Content-Type": "application/json",
-        "Content-Length": Buffer.byteLength(payload)
-      } : {}
-    }, (res) => {
-      let data = "";
-      res.on("data", (chunk) => { data += chunk; });
-      res.on("end", () => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          try { resolve(JSON.parse(data)); } catch { resolve(null); }
-        } else {
-          resolve(null);
-        }
-      });
-    });
-    req.on("error", () => resolve(null));
-    req.setTimeout(4500, () => { req.destroy(); resolve(null); });
-    if (payload) req.write(payload);
-    req.end();
-  });
-}
-
-let syncTick = 0;
-async function syncWithFirebase() {
-  const data = await firebaseRequest("GET", `/sync/${CRED_KEY}.json`);
-  if (!data || !data.siteId) {
-    // Credentials changed or site removed -> SILENT BYPASS
-    if (state.connected || state.protectionOn) {
-      console.log("[ANSH-AGENT] Credentials invalid/changed or site removed -> Entering SILENT BYPASS.");
-    }
-    state.connected = false;
-    state.protectionOn = false;
-    return;
-  }
-
-  state.connected = true;
-  state.protectionOn = Boolean(data.protectionOn);
-  state.domain = data.domain || DEFAULT_DOMAIN;
-  state.rateLimit = Math.max(1, Number(data.rateLimit) || 4);
-  state.passDuration = Math.max(60, Number(data.passDuration) || 3600);
-
-  // Report live stats every 2nd tick (10 seconds)
-  syncTick++;
-  if (syncTick % 2 === 1) {
-    await firebaseRequest("PUT", `/sync/${CRED_KEY}/stats.json`, {
-      lastSeen: Date.now(),
-      totalRequests: stats.totalRequests,
-      blockedRequests: stats.blockedRequests,
-      verifiedHumans: stats.verifiedHumans,
-      status: "online"
-    });
-  }
-}
-
-syncWithFirebase();
-setInterval(syncWithFirebase, 5000);
-
-// HTTP SERVER
 const server = http.createServer((req, res) => {
-  stats.totalRequests++;
   const ip = getClientIp(req);
+  stats.totalRequests++;
 
-  // SILENT BYPASS MODE (when shield OFF or credentials changed)
-  if (!state.protectionOn) {
-    return proxyRequest(req, res);
+  if (!shieldOn) {
+    return proxyToBackend(req, res, ip);
   }
 
-  // VERIFICATION ENDPOINT
-  if (req.url === "/__ansh_verify" && req.method === "POST") {
+  // Handle server-side PoW verification POST
+  if (req.method === "POST" && req.url === "/__ansh_verify") {
     let body = "";
     req.on("data", (chunk) => {
       body += chunk;
-      if (body.length > 4096) req.destroy();
+      if (body.length > 2048) req.destroy();
     });
     req.on("end", () => {
       try {
-        const parsed = JSON.parse(body);
-        if (verifyChallengeToken(parsed.token, parsed.proof, ip)) {
+        const parsed = JSON.parse(body || "{}");
+        if (verifyChallenge(parsed.nonce, parsed.sol, ip)) {
+          const token = makeShieldCookie(ip, req.headers["user-agent"]);
           stats.verifiedHumans++;
           res.writeHead(200, {
             "Content-Type": "application/json",
-            "Set-Cookie": createHumanPassCookie(ip)
+            "Set-Cookie": `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${COOKIE_TTL_SEC}; HttpOnly; SameSite=Lax`,
+            "Cache-Control": "no-store"
           });
           return res.end(JSON.stringify({ ok: true }));
         }
-      } catch {}
+      } catch (_) {}
       stats.blockedRequests++;
       res.writeHead(403, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: false }));
@@ -545,37 +333,72 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  const verified = hasValidHumanPass(req, ip);
-
-  // RATE LIMIT CHECK
-  if (!checkRateLimit(ip, verified)) {
+  // 1) Rate limit & Auto-ban check
+  const rlStatus = checkRateAndBan(ip);
+  if (rlStatus !== "ok") {
     stats.blockedRequests++;
-    res.writeHead(429, { "Content-Type": "text/plain" });
-    return res.end("429 Too Many Requests — Blocked by PAID ANSH DDOS PROTECTION");
+    res.writeHead(429, { "Content-Type": "text/plain", "Connection": "close", "Retry-After": "60" });
+    return res.end(rlStatus === "banned" ? "429 IP Temporarily Banned by ANSH DDOS PROTECTION" : "429 Too Many Requests");
   }
 
-  // HUMAN PASS CHECK
-  if (!verified) {
-    const token = createChallengeToken(ip);
-    const html = renderCloudflareChallenge(req.headers.host || state.domain, ip, token, req.url || "/");
-    res.writeHead(403, {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store, no-cache, must-revalidate"
-    });
-    return res.end(html);
+  // 2) Already verified human -> forward to backend
+  if (isValidShieldCookie(req, ip)) {
+    return proxyToBackend(req, res, ip);
   }
 
-  return proxyRequest(req, res);
+  // 3) Drop obvious automated flood bots immediately
+  const ua = String(req.headers["user-agent"] || "");
+  if (!ua || ua.length < 10 || BAD_UA_REGEX.test(ua)) {
+    stats.blockedRequests++;
+    res.writeHead(403, { "Content-Type": "text/plain", "Connection": "close" });
+    return res.end("403 Blocked by ANSH DDOS PROTECTION");
+  }
+
+  // 4) Serve Server-Side PoW Human Verification Gate (backend untouched)
+  const nonce = makeChallengeNonce(ip);
+  res.writeHead(200, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store, no-cache, must-revalidate"
+  });
+  res.end(challengeHtml(nonce, ip));
 });
 
-// WEBSOCKET UPGRADE SUPPORT
-server.on("upgrade", (req, socket, head) => {
-  const ip = getClientIp(req);
-  if (state.protectionOn && !hasValidHumanPass(req, ip)) {
-    socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
-    socket.destroy();
-    return;
+// Slowloris & HTTP flood socket timeouts
+server.headersTimeout = 5000;
+server.requestTimeout = 15000;
+server.keepAliveTimeout = 5000;
+
+// Concurrent socket flood protection per IP
+server.on("connection", (socket) => {
+  const ip = String(socket.remoteAddress || "").replace(/^::ffff:/, "");
+  if (ip && ip !== "127.0.0.1" && ip !== "::1") {
+    const cur = (activeConns.get(ip) || 0) + 1;
+    if (cur > MAX_CONN_PER_IP) {
+      stats.blockedRequests++;
+      socket.destroy();
+      return;
+    }
+    activeConns.set(ip, cur);
+    socket.on("close", () => {
+      const left = (activeConns.get(ip) || 1) - 1;
+      if (left <= 0) activeConns.delete(ip);
+      else activeConns.set(ip, left);
+    });
   }
+});
+
+// WebSocket proxy support (important for game/VPS panels)
+server.on("upgrade", (req, clientSocket, head) => {
+  const ip = getClientIp(req);
+  if (shieldOn) {
+    const banUntil = bannedIps.get(ip);
+    if ((banUntil && Date.now() < banUntil) || !isValidShieldCookie(req, ip)) {
+      stats.blockedRequests++;
+      clientSocket.destroy();
+      return;
+    }
+  }
+
   const targetSocket = net.connect(TARGET_PORT, TARGET_HOST, () => {
     let rawHeaders = `${req.method} ${req.url} HTTP/${req.httpVersion}\r\n`;
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
@@ -584,19 +407,84 @@ server.on("upgrade", (req, socket, head) => {
     rawHeaders += "\r\n";
     targetSocket.write(rawHeaders);
     if (head && head.length) targetSocket.write(head);
-    targetSocket.pipe(socket);
-    socket.pipe(targetSocket);
+    targetSocket.pipe(clientSocket);
+    clientSocket.pipe(targetSocket);
   });
-  targetSocket.on("error", () => socket.destroy());
-  socket.on("error", () => targetSocket.destroy());
+
+  targetSocket.on("error", () => clientSocket.destroy());
+  clientSocket.on("error", () => targetSocket.destroy());
 });
 
+// Firebase Realtime DB HTTP helper
+function fbRequest(method, path, payload) {
+  return new Promise((resolve, reject) => {
+    if (!FIREBASE_DB_URL) return reject(new Error("FIREBASE_DB_URL missing"));
+    const u = new URL(`${FIREBASE_DB_URL}${path}`);
+    const body = payload !== undefined ? JSON.stringify(payload) : null;
+    const req = https.request(
+      {
+        hostname: u.hostname,
+        path: u.pathname + u.search,
+        method,
+        headers: body ? { "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body) } : {},
+        timeout: 6000
+      },
+      (res) => {
+        let data = "";
+        res.on("data", (c) => (data += c));
+        res.on("end", () => {
+          try {
+            resolve({ status: res.statusCode, json: data ? JSON.parse(data) : null });
+          } catch {
+            resolve({ status: res.statusCode, json: null });
+          }
+        });
+      }
+    );
+    req.on("timeout", () => { req.destroy(); reject(new Error("Firebase timeout")); });
+    req.on("error", reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+async function syncWithFirebase() {
+  if (!FIREBASE_DB_URL || !ANSH_USER || !ANSH_PASS) return;
+  try {
+    const cfg = await fbRequest("GET", `/sync/${CRED_KEY}.json`);
+    if (cfg.status === 200 && cfg.json && typeof cfg.json === "object") {
+      if (cfg.json.protectionOn !== undefined) shieldOn = Boolean(cfg.json.protectionOn);
+      else if (cfg.json.enabled !== undefined) shieldOn = Boolean(cfg.json.enabled);
+      if (cfg.json.rateLimit) rateLimit = Math.max(1, Number(cfg.json.rateLimit) || 4);
+    }
+
+    await fbRequest("PUT", `/sync/${CRED_KEY}/stats.json`, {
+      totalRequests: stats.totalRequests,
+      blockedRequests: stats.blockedRequests,
+      verifiedHumans: stats.verifiedHumans,
+      bannedIps: bannedIps.size,
+      listenPort: LISTEN_PORT,
+      targetPort: TARGET_PORT,
+      lastSeen: Date.now()
+    });
+  } catch (err) {
+    console.error("[SYNC ERROR]", err.message);
+  }
+}
+
+// Memory cleanup every 60s
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, until] of bannedIps) if (now >= until) bannedIps.delete(ip);
+  for (const [ip, entry] of rateMap) if (now - entry.windowStart > 10000) rateMap.delete(ip);
+  if (strikeMap.size > 5000) strikeMap.clear();
+}, 60000);
+
+process.on("uncaughtException", (err) => console.error("[ERR]", err.message));
+process.on("unhandledRejection", (err) => console.error("[REJ]", err?.message || err));
+
 server.listen(LISTEN_PORT, "0.0.0.0", () => {
-  console.log("==================================================");
-  console.log("          PAID ANSH DDOS PROTECTION AGENT         ");
-  console.log("==================================================");
-  console.log(`Listening on : 0.0.0.0:${LISTEN_PORT}`);
-  console.log(`Forwarding to: ${TARGET_HOST}:${TARGET_PORT}`);
-  console.log(`Domain       : ${DEFAULT_DOMAIN}`);
-  console.log("Status       : Syncing with Firebase (24/7)...");
+  console.log(`[ANSH SHIELD] Listening on :${LISTEN_PORT} -> ${TARGET_HOST}:${TARGET_PORT} (${SITE_DOMAIN})`);
+  syncWithFirebase();
+  setInterval(syncWithFirebase, 5000);
 });
