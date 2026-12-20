@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PAID ANSH DDOS PROTECTION — Control Panel</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --card: #0f172a;
+      --card-2: #162038;
+      --border: #1e293b;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #2563eb;
+      --green: #22c55e;
+      --red: #ef4444;
+      --yellow: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: radial-gradient(circle at top, #0f1d3a 0%, var(--bg) 55%); color: var(--text); min-height: 100vh; padding: 16px; }
+    .container { max-width: 1040px; margin: 0 auto; }
+
+    /* Big Brand Banner */
+    .brand-banner {
+      background: linear-gradient(135deg, #0c1938 0%, #112554 50%, #0a142c 100%);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 16px;
+      padding: 20px 16px;
+      text-align: center;
+      margin-bottom: 18px;
+      box-shadow: 0 0 30px rgba(37, 99, 235, 0.22);
+    }
+    .brand-banner h1 {
+      font-size: clamp(1.35rem, 4.5vw, 2.25rem);
+      font-weight: 900;
+      letter-spacing: 2px;
+      background: linear-gradient(90deg, #38bdf8, #818cf8, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-transform: uppercase;
+    }
+    .brand-sub { font-size: 0.85rem; color: var(--muted); margin-top: 6px; letter-spacing: 0.5px; }
+
+    .card {
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .hidden { display: none !important; }
+
+    /* Auth Box */
+    .auth-box { max-width: 420px; margin: 28px auto; }
+    .auth-box h2 { font-size: 1.25rem; margin-bottom: 6px; }
+    .auth-box p { color: var(--muted); font-size: 0.88rem; margin-bottom: 16px; }
+
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    input, select {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 9px;
+      border: 1px solid #334155;
+      background: #0b1222;
+      color: var(--text);
+      font-size: 0.95rem;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 10px 15px; border-radius: 9px; border: none; cursor: pointer;
+      font-weight: 700; font-size: 0.88rem; transition: 0.15s;
+    }
+    .btn-primary { background: linear-gradient(135deg, var(--accent-2), #1d4ed8); color: #fff; }
+    .btn-primary:hover { filter: brightness(1.1); }
+    .btn-success { background: #16a34a; color: #fff; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-outline { background: #1e293b; color: var(--text); border: 1px solid #334155; }
+    .btn-sm { padding: 7px 11px; font-size: 0.8rem; }
+    .btn-full { width: 100%; padding: 12px; font-size: 0.96rem; }
+
+    .topbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; margin-bottom: 16px;
+    }
+    .user-pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--card); border: 1px solid var(--border);
+      padding: 8px 12px; border-radius: 999px; font-size: 0.82rem;
+    }
+    .role-badge {
+      background: rgba(56, 189, 248, 0.15); color: var(--accent);
+      padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 0.72rem;
+    }
+
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px; margin-bottom: 16px;
+    }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px;
+    }
+    .stat-label { font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .stat-val { font-size: 1.55rem; font-weight: 800; margin-top: 4px; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 9px 16px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--card); color: var(--muted); font-weight: 700; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent-2); color: #fff; border-color: var(--accent-2); }
+
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+
+    .site-card {
+      background: var(--card-2); border: 1px solid #263552;
+      border-radius: 12px; padding: 15px; margin-bottom: 12px;
+    }
+    .site-head {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; margin-bottom: 12px;
+    }
+    .site-domain { font-size: 1.12rem; font-weight: 800; color: #fff; }
+    .badges { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .badge {
+      padding: 3px 9px; border-radius: 999px; font-size: 0.73rem; font-weight: 700;
+    }
+    .b-online { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.35); }
+    .b-offline { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+    .b-on { background: rgba(56, 189, 248, 0.16); color: #38bdf8; border: 1px solid rgba(56, 189, 248, 0.35); }
+    .b-off { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+
+    .meta-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 8px; background: rgba(7, 11, 20, 0.55); padding: 10px; border-radius: 10px;
+      margin-bottom: 12px; font-size: 0.82rem;
+    }
+    .meta-item span { display: block; color: var(--muted); font-size: 0.72rem; }
+    .meta-item strong { color: #e2e8f0; word-break: break-all; }
+
+    .cmd-box {
+      background: #050811; border: 1px solid #1e293b; border-radius: 8px;
+      padding: 9px 10px; font-family: monospace; font-size: 0.76rem; color: #7dd3fc;
+      overflow-x: auto; white-space: nowrap; margin-bottom: 10px;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    .alert {
+      padding: 10px 12px; border-radius: 9px; font-size: 0.85rem; margin-bottom: 12px;
+      background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.4); color: #fca5a5;
+    }
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; background: #0f172a; color: #fff;
+      border: 1px solid var(--accent); padding: 11px 16px; border-radius: 10px;
+      font-size: 0.88rem; font-weight: 600; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+      z-index: 9999; display: none;
+    }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.72);
+      display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 999;
+    }
+    .modal { background: var(--card); border: 1px solid #334155; border-radius: 14px; padding: 18px; width: 100%; max-width: 440px; }
+    .modal h3 { margin-bottom: 12px; }
+    .admin-row {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 11px 12px; background: var(--card-2); border-radius: 10px; margin-bottom: 8px;
+      border: 1px solid #263552; flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="brand-banner">
+      <h1>PAID ANSH DDOS PROTECTION</h1>
+      <div class="brand-sub">24/7 Cloud Shield • Cloudflare-Style Human Verification • Silent Bypass Control</div>
+    </div>
+
+    <!-- LOGIN SECTION -->
+    <div id="loginView" class="card auth-box">
+      <h2>Owner / Admin Login</h2>
+      <p>Sign in with your authorized email and password.</p>
+      <div id="loginError" class="alert hidden"></div>
+      <form id="loginForm">
+        <label>Email</label>
+        <input type="email" id="loginEmail" placeholder="sakharepurva83@gmail.com" required />
+        <label>Password</label>
+        <input type="password" id="loginPassword" placeholder="Enter password" required />
+        <button type="submit" class="btn btn-primary btn-full" id="loginBtn">Sign In</button>
+      </form>
+    </div>
+
+    <!-- DASHBOARD SECTION -->
+    <div id="appView" class="hidden">
+      <div class="topbar">
+        <div class="user-pill">
+          <span id="userEmailText"></span>
+          <span id="userRoleBadge" class="role-badge"></span>
+        </div>
+        <button class="btn btn-outline btn-sm" id="logoutBtn">Logout</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Websites</div>
+          <div class="stat-val" id="statTotalSites">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Shield Active</div>
+          <div class="stat-val" style="color:var(--accent)" id="statActiveSites">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Online VPS</div>
+          <div class="stat-val" style="color:var(--green)" id="statOnlineVps">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Blocked Attacks</div>
+          <div class="stat-val" style="color:var(--red)" id="statBlocked">0</div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" id="tabSitesBtn">Protected Websites</button>
+        <button class="tab-btn hidden" id="tabAdminsBtn">Manage Admins</button>
+      </div>
+
+      <!-- WEBSITES TAB -->
+      <div id="sitesTab">
+        <div class="card">
+          <h3 style="margin-bottom:12px;">Add New Protected Website</h3>
+          <form id="addSiteForm">
+            <div class="form-grid">
+              <div>
+                <label>Website Domain</label>
+                <input type="text" id="siteDomain" placeholder="example.com" required />
+              </div>
+              <div>
+                <label>Public Listen Port</label>
+                <input type="number" id="siteListenPort" value="80" required />
+              </div>
+              <div>
+                <label>Backend Target Port</label>
+                <input type="number" id="siteTargetPort" value="3000" required />
+              </div>
+              <div>
+                <label>Rate Limit (Req / Sec)</label>
+                <input type="number" id="siteRateLimit" value="4" min="1" required />
+              </div>
+              <div>
+                <label>Client Sync Username</label>
+                <input type="text" id="siteUser" placeholder="client_user1" required />
+              </div>
+              <div>
+                <label>Client Sync Password</label>
+                <input type="text" id="sitePass" placeholder="StrongPass123" required />
+              </div>
+            </div>
+            <div class="actions" style="margin-top:4px;">
+              <button type="submit" class="btn btn-primary">+ Add Website & Generate Command</button>
+              <button type="button" class="btn btn-outline" id="genCredsBtn">Auto-Generate User/Pass</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="sitesList"></div>
+      </div>
+
+      <!-- ADMINS TAB (SUPER OWNER ONLY) -->
+      <div id="adminsTab" class="hidden">
+        <div class="card">
+          <h3 style="margin-bottom:10px;">Add New Admin</h3>
+          <p style="color:var(--muted);font-size:0.83rem;margin-bottom:12px;">
+            New admins can add/toggle websites, but only Super Owner can manage admins.
+          </p>
+          <form id="addAdminForm">
+            <div class="form-grid">
+              <div>
+                <label>Admin Email</label>
+                <input type="email" id="newAdminEmail" placeholder="admin@example.com" required />
+              </div>
+              <div>
+                <label>Admin Password (min 6 chars)</label>
+                <input type="text" id="newAdminPass" placeholder="AdminPass@123" minlength="6" required />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" id="addAdminBtn">+ Create Admin Account</button>
+          </form>
+        </div>
+        <div class="card">
+          <h3 style="margin-bottom:12px;">Authorized Admins</h3>
+          <div id="adminsList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT CREDENTIALS / SETTINGS MODAL -->
+  <div id="editModal" class="modal-bg hidden">
+    <div class="modal">
+      <h3>Edit Site & Credentials</h3>
+      <p style="color:var(--yellow);font-size:0.8rem;margin-bottom:12px;">
+        Note: Changing Username or Password will immediately trigger <b>Silent Bypass</b> on any VPS using the old credentials.
+      </p>
+      <form id="editSiteForm">
+        <input type="hidden" id="editSiteId" />
+        <label>Domain</label>
+        <input type="text" id="editDomain" required />
+        <label>Public Listen Port</label>
+        <input type="number" id="editListenPort" required />
+        <label>Backend Target Port</label>
+        <input type="number" id="editTargetPort" required />
+        <label>Rate Limit (Req / Sec)</label>
+        <input type="number" id="editRateLimit" min="1" required />
+        <label>Client Sync Username</label>
+        <input type="text" id="editUser" required />
+        <label>Client Sync Password</label>
+        <input type="text" id="editPass" required />
+        <div class="actions" style="justify-content:flex-end;margin-top:8px;">
+          <button type="button" class="btn btn-outline" id="closeModalBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { getDatabase, ref, get, set, update, remove, onValue } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+    const SUPER_OWNER_EMAIL = "sakharepurva83@gmail.com";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCvRZQirNX6GDt4767aSuqh3UrFPCKhZvQ",
+      authDomain: "ansh-ddos-protection.firebaseapp.com",
+      databaseURL: "https://ansh-ddos-protection-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "ansh-ddos-protection",
+      storageBucket: "ansh-ddos-protection.firebasestorage.app",
+      messagingSenderId: "30273073650",
+      appId: "1:30273073650:web:a73292f5843172a42a3b6b",
+      measurementId: "G-XHG2QC85Y6"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    // Secondary app used only to create new admin accounts without logging out Super Owner
+    const secondaryApp = initializeApp(firebaseConfig, "AdminCreator");
+    const secondaryAuth = getAuth(secondaryApp);
+
+    let currentUser = null;
+    let isSuperOwner = false;
+    let sitesData = {};
+    let syncData = {};
+    let unsubSites = null;
+    let unsubSync = null;
+    let unsubAdmins = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function showToast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      clearTimeout(t._timer);
+      t._timer = setTimeout(() => { t.style.display = "none"; }, 2800);
+    }
+
+    async function sha256Hex(text) {
+      const data = new TextEncoder().encode(text);
+      const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+      return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function randomStr(len) {
+      const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      let out = "";
+      for (let i = 0; i < len; i++) out += chars[Math.floor(Math.random() * chars.length)];
+      return out;
+    }
+
+    function getBaseUrl() {
+      return (window.location.origin + window.location.pathname).replace(/\/[^/]*$/, "");
+    }
+
+    function esc(str) {
+      return String(str ?? "").replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    function stopListeners() {
+      if (unsubSites) { unsubSites(); unsubSites = null; }
+      if (unsubSync) { unsubSync(); unsubSync = null; }
+      if (unsubAdmins) { unsubAdmins(); unsubAdmins = null; }
+    }
+
+    // AUTH HANDLING
+    $("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      $("loginError").classList.add("hidden");
+      $("loginBtn").disabled = true;
+      $("loginBtn").textContent = "Signing in...";
+      try {
+        await signInWithEmailAndPassword(auth, $("loginEmail").value.trim(), $("loginPassword").value);
+      } catch (err) {
+        $("loginError").textContent = "Login failed: " + (err.code || err.message);
+        $("loginError").classList.remove("hidden");
+      } finally {
+        $("loginBtn").disabled = false;
+        $("loginBtn").textContent = "Sign In";
+      }
+    });
+
+    $("logoutBtn").addEventListener("click", () => signOut(auth));
+
+    onAuthStateChanged(auth, async (user) => {
+      stopListeners();
+      if (!user) {
+        currentUser = null;
+        $("appView").classList.add("hidden");
+        $("loginView").classList.remove("hidden");
+        return;
+      }
+
+      const email = (user.email || "").toLowerCase();
+      isSuperOwner = email === SUPER_OWNER_EMAIL.toLowerCase();
+
+      if (!isSuperOwner) {
+        try {
+          const snap = await get(ref(db, "admins/" + user.uid));
+          if (!snap.exists()) {
+            await signOut(auth);
+            $("loginError").textContent = "Access Denied: Your admin access has been revoked or is not authorized.";
+            $("loginError").classList.remove("hidden");
+            return;
+          }
+        } catch {
+          await signOut(auth);
+          $("loginError").textContent = "Authorization check failed.";
+          $("loginError").classList.remove("hidden");
+          return;
+        }
+      }
+
+      currentUser = user;
+      $("loginView").classList.add("hidden");
+      $("appView").classList.remove("hidden");
+      $("userEmailText").textContent = user.email;
+      $("userRoleBadge").textContent = isSuperOwner ? "SUPER OWNER" : "ADMIN";
+
+      if (isSuperOwner) {
+        $("tabAdminsBtn").classList.remove("hidden");
+        listenAdmins();
+      } else {
+        $("tabAdminsBtn").classList.add("hidden");
+        $("adminsTab").classList.add("hidden");
+        $("sitesTab").classList.remove("hidden");
+      }
+
+      listenSitesAndSync();
+    });
+
+    // TABS
+    $("tabSitesBtn").addEventListener("click", () => {
+      $("tabSitesBtn").classList.add("active");
+      $("tabAdminsBtn").classList.remove("active");
+      $("sitesTab").classList.remove("hidden");
+      $("adminsTab").classList.add("hidden");
+    });
+
+    $("tabAdminsBtn").addEventListener("click", () => {
+      if (!isSuperOwner) return;
+      $("tabAdminsBtn").classList.add("active");
+      $("tabSitesBtn").classList.remove("active");
+      $("adminsTab").classList.remove("hidden");
+      $("sitesTab").classList.add("hidden");
+    });
+
+    // AUTO-GENERATE CREDENTIALS
+    $("genCredsBtn").addEventListener("click", () => {
+      $("siteUser").value = "ansh_" + randomStr(6).toLowerCase();
+      $("sitePass").value = randomStr(14);
+    });
+
+    // ADD WEBSITE
+    $("addSiteForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const domain = $("siteDomain").value.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+      const listenPort = Number($("siteListenPort").value) || 80;
+      const targetPort = Number($("siteTargetPort").value) || 3000;
+      const rateLimit = Math.max(1, Number($("siteRateLimit").value) || 4);
+      const username = $("siteUser").value.trim();
+      const password = $("sitePass").value.trim();
+
+      if (!domain || !username || !password) return;
+
+      const siteId = "site_" + Date.now() + "_" + randomStr(4).toLowerCase();
+      const credKey = await sha256Hex(`${username}:${password}`);
+      const now = Date.now();
+
+      try {
+        await set(ref(db, "sites/" + siteId), {
+          id: siteId,
+          domain,
+          listenPort,
+          targetPort,
+          rateLimit,
+          passDuration: 3600,
+          username,
+          password,
+          credKey,
+          protectionOn: true,
+          createdAt: now,
+          updatedAt: now
+        });
+
+        await set(ref(db, "sync/" + credKey), {
+          siteId,
+          domain,
+          protectionOn: true,
+          rateLimit,
+          passDuration: 3600,
+          updatedAt: now
+        });
+
+        $("addSiteForm").reset();
+        $("siteListenPort").value = 80;
+        $("siteTargetPort").value = 3000;
+        $("siteRateLimit").value = 4;
+        showToast("Website added! Protection is ON.");
+      } catch (err) {
+        showToast("Error: " + err.message);
+      }
+    });
+
+    // LISTEN SITES & SYNC STATS
+    function listenSitesAndSync() {
+      unsubSites = onValue(ref(db, "sites"), (snap) => {
+        sitesData = snap.val() || {};
+        renderSites();
+      });
+      unsubSync = onValue(ref(db, "sync"), (snap) => {
+        syncData = snap.val() || {};
+        renderSites();
+      });
+    }
+
+    function renderSites() {
+      const list = $("sitesList");
+      const entries = Object.values(sitesData).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      let activeCount = 0;
+      let onlineCount = 0;
+      let totalBlocked = 0;
+      const now = Date.now();
+      const baseUrl = getBaseUrl();
+
+      if (entries.length === 0) {
+        list.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);">No websites added yet. Add your first website above.</div>`;
+      } else {
+        list.innerHTML = entries.map((site) => {
+          const sInfo = syncData[site.credKey] || {};
+          const stats = sInfo.stats || {};
+          const isOnline = stats.lastSeen && (now - stats.lastSeen) < 25000;
+          if (site.protectionOn) activeCount++;
+          if (isOnline) onlineCount++;
+          totalBlocked += Number(stats.blockedRequests || 0);
+
+          const installCmd = `curl -sL ${baseUrl}/install.sh | sudo bash -s -- "${site.username}" "${site.password}" "${site.listenPort || 80}" "${site.targetPort || 3000}" "${site.domain}" "${baseUrl}"`;
+
+          return `
+            <div class="site-card">
+              <div class="site-head">
+                <div class="site-domain">${esc(site.domain)}</div>
+                <div class="badges">
+                  <span class="badge ${isOnline ? "b-online" : "b-offline"}">${isOnline ? "● VPS ONLINE" : "○ VPS OFFLINE"}</span>
+                  <span class="badge ${site.protectionOn ? "b-on" : "b-off"}">${site.protectionOn ? "SHIELD ON" : "SHIELD OFF"}</span>
+                </div>
+              </div>
+
+              <div class="meta-grid">
+                <div class="meta-item"><span>Ports (Public → Target)</span><strong>${esc(site.listenPort || 80)} → ${esc(site.targetPort || 3000)}</strong></div>
+                <div class="meta-item"><span>Rate Limit</span><strong>${esc(site.rateLimit || 4)} req/sec</strong></div>
+                <div class="meta-item"><span>Sync Username</span><strong>${esc(site.username)}</strong></div>
+                <div class="meta-item"><span>Sync Password</span><strong>${esc(site.password)}</strong></div>
+                <div class="meta-item"><span>Total Requests</span><strong>${Number(stats.totalRequests || 0).toLocaleString()}</strong></div>
+                <div class="meta-item"><span>Blocked / Verified</span><strong>${Number(stats.blockedRequests || 0)} / ${Number(stats.verifiedHumans || 0)}</strong></div>
+              </div>
+
+              <div class="cmd-box">${esc(installCmd)}</div>
+
+              <div class="actions">
+                <button class="btn ${site.protectionOn ? "btn-danger" : "btn-success"} btn-sm" data-action="toggle" data-id="${esc(site.id)}">
+                  ${site.protectionOn ? "Turn Protection OFF" : "Turn Protection ON"}
+                </button>
+                <button class="btn btn-primary btn-sm" data-action="copy" data-cmd="${esc(installCmd)}">
+                  Copy VPS Install Command
+                </button>
+                <button class="btn btn-outline btn-sm" data-action="edit" data-id="${esc(site.id)}">
+                  Edit / Change User-Pass
+                </button>
+                <button class="btn btn-outline btn-sm" style="color:#f87171" data-action="delete" data-id="${esc(site.id)}">
+                  Delete
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      $("statTotalSites").textContent = entries.length;
+      $("statActiveSites").textContent = activeCount;
+      $("statOnlineVps").textContent = onlineCount;
+      $("statBlocked").textContent = totalBlocked.toLocaleString();
+    }
+
+    // REFRESH ONLINE STATUS EVERY 10s
+    setInterval(() => { if (currentUser) renderSites(); }, 10000);
+
+    // SITE CARD BUTTONS
+    $("sitesList").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+
+      if (action === "copy") {
+        await navigator.clipboard.writeText(btn.dataset.cmd);
+        showToast("1-Line VPS Install Command copied!");
+        return;
+      }
+
+      const site = sitesData[id];
+      if (!site) return;
+
+      if (action === "toggle") {
+        const nextState = !site.protectionOn;
+        const now = Date.now();
+        await update(ref(db, "sites/" + id), { protectionOn: nextState, updatedAt: now });
+        await update(ref(db, "sync/" + site.credKey), {
+          siteId: id,
+          domain: site.domain,
+          protectionOn: nextState,
+          rateLimit: site.rateLimit || 4,
+          passDuration: site.passDuration || 3600,
+          updatedAt: now
+        });
+        showToast(site.domain + (nextState ? " shield turned ON" : " shield turned OFF"));
+      }
+
+      if (action === "edit") {
+        $("editSiteId").value = site.id;
+        $("editDomain").value = site.domain;
+        $("editListenPort").value = site.listenPort || 80;
+        $("editTargetPort").value = site.targetPort || 3000;
+        $("editRateLimit").value = site.rateLimit || 4;
+        $("editUser").value = site.username;
+        $("editPass").value = site.password;
+        $("editModal").classList.remove("hidden");
+      }
+
+      if (action === "delete") {
+        if (!confirm(`Delete ${site.domain}? Any connected VPS will enter Silent Bypass immediately.`)) return;
+        await remove(ref(db, "sync/" + site.credKey));
+        await remove(ref(db, "sites/" + id));
+        showToast("Website deleted.");
+      }
+    });
+
+    // EDIT MODAL SUBMIT (TRIGGERS SILENT BYPASS ON CREDENTIAL CHANGE)
+    $("closeModalBtn").addEventListener("click", () => $("editModal").classList.add("hidden"));
+
+    $("editSiteForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = $("editSiteId").value;
+      const oldSite = sitesData[id];
+      if (!oldSite) return;
+
+      const domain = $("editDomain").value.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+      const listenPort = Number($("editListenPort").value) || 80;
+      const targetPort = Number($("editTargetPort").value) || 3000;
+      const rateLimit = Math.max(1, Number($("editRateLimit").value) || 4);
+      const username = $("editUser").value.trim();
+      const password = $("editPass").value.trim();
+      const newCredKey = await sha256Hex(`${username}:${password}`);
+      const now = Date.now();
+
+      if (newCredKey !== oldSite.credKey) {
+        // Delete old sync key so old VPS silently bypasses!
+        await remove(ref(db, "sync/" + oldSite.credKey));
+      }
+
+      await update(ref(db, "sites/" + id), {
+        domain, listenPort, targetPort, rateLimit, username, password,
+        credKey: newCredKey, updatedAt: now
+      });
+
+      await update(ref(db, "sync/" + newCredKey), {
+        siteId: id,
+        domain,
+        protectionOn: oldSite.protectionOn,
+        rateLimit,
+        passDuration: oldSite.passDuration || 3600,
+        updatedAt: now
+      });
+
+      $("editModal").classList.add("hidden");
+      showToast(newCredKey !== oldSite.credKey ? "Credentials updated! Old VPS is now in Silent Bypass." : "Site settings updated.");
+    });
+
+    // ADMIN MANAGEMENT (SUPER OWNER ONLY)
+    function listenAdmins() {
+      unsubAdmins = onValue(ref(db, "admins"), (snap) => {
+        const data = snap.val() || {};
+        const rows = Object.entries(data);
+        if (rows.length === 0) {
+          $("adminsList").innerHTML = `<p style="color:var(--muted);font-size:0.86rem;">No extra admins added yet.</p>`;
+          return;
+        }
+        $("adminsList").innerHTML = rows.map(([uid, info]) => `
+          <div class="admin-row">
+            <div>
+              <strong>${esc(info.email)}</strong>
+              <div style="font-size:0.75rem;color:var(--muted);">UID: ${esc(uid)}</div>
+            </div>
+            <button class="btn btn-danger btn-sm" data-remove-uid="${esc(uid)}">Remove Access</button>
+          </div>
+        `).join("");
+      });
+    }
+
+    $("addAdminForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!isSuperOwner) return;
+      const email = $("newAdminEmail").value.trim();
+      const pass = $("newAdminPass").value;
+      $("addAdminBtn").disabled = true;
+      $("addAdminBtn").textContent = "Creating...";
+      try {
+        const cred = await createUserWithEmailAndPassword(secondaryAuth, email, pass);
+        const uid = cred.user.uid;
+        await signOut(secondaryAuth);
+        await set(ref(db, "admins/" + uid), { email, addedAt: Date.now() });
+        $("addAdminForm").reset();
+        showToast("Admin added: " + email);
+      } catch (err) {
+        showToast("Error: " + (err.code || err.message));
+      } finally {
+        $("addAdminBtn").disabled = false;
+        $("addAdminBtn").textContent = "+ Create Admin Account";
+      }
+    });
+
+    $("adminsList").addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-remove-uid]");
+      if (!btn || !isSuperOwner) return;
+      const uid = btn.dataset.removeUid;
+      if (!confirm("Revoke this admin's access immediately?")) return;
+      await remove(ref(db, "admins/" + uid));
+      showToast("Admin access revoked.");
+    });
+  </script>
+</body>
+</html>
