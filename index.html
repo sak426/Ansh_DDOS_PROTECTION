@@ -939,11 +939,16 @@
     let sitesData = {};
     let syncData = {};
     let adminsData = {};
+    let sitesLoaded = false;
+    let syncLoaded = false;
     let unsubSites = null;
     let unsubSync = null;
     let unsubAdmins = null;
     let heartbeatTimer = null;
     let toastTimer = null;
+
+    const credKeyCache = new Map();
+    const autoHealedKeys = new Set();
 
     const authView = document.getElementById("auth-view");
     const deniedView = document.getElementById("denied-view");
@@ -1010,6 +1015,50 @@
       return String(email || "").trim().toLowerCase().replace(/\./g, ",");
     }
 
+    async function getCredKey(username, password) {
+      const u = String(username || "").trim();
+      const p = String(password || "").trim();
+      if (!u || !p) return "";
+      const raw = `${u}:${p}`;
+      if (credKeyCache.has(raw)) return credKeyCache.get(raw);
+      try {
+        if (window.crypto && window.crypto.subtle) {
+          const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw));
+          const hex = Array.from(new Uint8Array(buf))
+            .map((b) => b.toString(16).padStart(2, "0"))
+            .join("");
+          credKeyCache.set(raw, hex);
+          return hex;
+        }
+      } catch (_) {}
+      return "";
+    }
+
+    function getCachedCredKey(site) {
+      const u = String(site.username ?? site.syncUser ?? "").trim();
+      const p = String(site.password ?? site.syncPass ?? "").trim();
+      if (!u || !p) return site.credKey || "";
+      return credKeyCache.get(`${u}:${p}`) || site.credKey || "";
+    }
+
+    async function syncSiteConfigToDb(site) {
+      const u = String(site.username ?? site.syncUser ?? "").trim();
+      const p = String(site.password ?? site.syncPass ?? "").trim();
+      const credKey = await getCredKey(u, p);
+      if (!credKey) return "";
+      const protectionOn = site.protectionOn !== undefined
+        ? Boolean(site.protectionOn)
+        : Boolean(site.enabled ?? true);
+      await update(ref(db, `sync/${credKey}`), {
+        domain: site.domain || "",
+        protectionOn,
+        enabled: protectionOn,
+        rateLimit: Number(site.rateLimit ?? 4) || 4,
+        updatedAt: Date.now()
+      });
+      return credKey;
+    }
+
     function randomChars(len, pool) {
       const arr = new Uint32Array(len);
       if (window.crypto && window.crypto.getRandomValues) {
@@ -1068,7 +1117,10 @@
     }
 
     function getSyncEntry(siteId, site) {
+      const credKey = getCachedCredKey(site);
       const candidates = [
+        credKey,
+        site.credKey,
         siteId,
         site.username,
         site.syncUser,
@@ -1085,7 +1137,9 @@
     }
 
     function isVpsOnline(site, syncObj) {
-      const raw = syncObj.lastSeen ?? site.lastSeen ?? 0;
+      const s1 = syncObj.stats && typeof syncObj.stats === "object" ? syncObj.stats : {};
+      const s2 = site.stats && typeof site.stats === "object" ? site.stats : {};
+      const raw = s1.lastSeen ?? syncObj.lastSeen ?? s2.lastSeen ?? site.lastSeen ?? 0;
       const num = Number(raw);
       if (!num) return false;
       const ms = num < 1e12 ? num * 1000 : num;
@@ -1115,6 +1169,8 @@
       if (unsubSync) { unsubSync(); unsubSync = null; }
       if (unsubAdmins) { unsubAdmins(); unsubAdmins = null; }
       if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+      sitesLoaded = false;
+      syncLoaded = false;
     }
 
     function showOnly(el) {
@@ -1147,6 +1203,26 @@
         }
       }
       return false;
+    }
+
+    async function ensureCredKeysAndRender() {
+      const entries = Object.entries(sitesData || {});
+      await Promise.all(
+        entries.map(async ([, site]) => {
+          if (!site) return;
+          const u = site.username ?? site.syncUser ?? "";
+          const p = site.password ?? site.syncPass ?? "";
+          const key = await getCredKey(u, p);
+          if (key && sitesLoaded && syncLoaded) {
+            const existing = syncData && syncData[key];
+            if ((!existing || existing.protectionOn === undefined) && !autoHealedKeys.has(key)) {
+              autoHealedKeys.add(key);
+              syncSiteConfigToDb(site).catch(() => {});
+            }
+          }
+        })
+      );
+      renderSites();
     }
 
     function renderSites() {
@@ -1184,8 +1260,8 @@
         const rawTarget = site.targetPort ?? "auto";
         const isAutoListen = !rawListen || String(rawListen).toLowerCase() === "auto";
         const isAutoTarget = !rawTarget || String(rawTarget).toLowerCase() === "auto";
-        const detectedListen = syncObj.listenPort ?? syncObj.detectedListenPort ?? "";
-        const detectedTarget = syncObj.targetPort ?? syncObj.detectedTargetPort ?? "";
+        const detectedListen = syncObj.stats?.listenPort ?? syncObj.listenPort ?? syncObj.detectedListenPort ?? "";
+        const detectedTarget = syncObj.stats?.targetPort ?? syncObj.targetPort ?? syncObj.detectedTargetPort ?? "";
 
         let portsDisplay;
         if (isAutoListen || isAutoTarget) {
@@ -1305,7 +1381,8 @@
         ref(db, "sites"),
         (snap) => {
           sitesData = snap.exists() ? snap.val() : {};
-          renderSites();
+          sitesLoaded = true;
+          ensureCredKeysAndRender();
         },
         (err) => {
           showToast("Sites load error: " + err.message);
@@ -1316,11 +1393,13 @@
         ref(db, "sync"),
         (snap) => {
           syncData = snap.exists() ? snap.val() : {};
-          renderSites();
+          syncLoaded = true;
+          ensureCredKeysAndRender();
         },
         () => {
           syncData = {};
-          renderSites();
+          syncLoaded = true;
+          ensureCredKeysAndRender();
         }
       );
 
@@ -1337,7 +1416,7 @@
         );
       }
 
-      heartbeatTimer = setInterval(renderSites, 15000);
+      heartbeatTimer = setInterval(renderSites, 10000);
     }
 
     function switchTab(target) {
@@ -1447,19 +1526,24 @@
       const btn = document.getElementById("add-site-btn");
       btn.disabled = true;
       try {
-        const newRef = push(ref(db, "sites"));
-        await set(newRef, {
+        const credKey = await getCredKey(username, password);
+        const siteObj = {
           domain,
           listenPort: "auto",
           targetPort: "auto",
           rateLimit,
           username,
           password,
+          credKey,
           protectionOn: true,
           createdAt: Date.now(),
           updatedAt: Date.now(),
           createdBy: currentUser?.email || ""
-        });
+        };
+        const newRef = push(ref(db, "sites"));
+        await set(newRef, siteObj);
+        await syncSiteConfigToDb(siteObj);
+
         document.getElementById("f-domain").value = "";
         document.getElementById("f-user").value = "";
         document.getElementById("f-pass").value = "";
@@ -1484,12 +1568,14 @@
         const currentlyOn = site.protectionOn !== undefined
           ? Boolean(site.protectionOn)
           : Boolean(site.enabled ?? true);
+        const nextOn = !currentlyOn;
         try {
           await update(ref(db, `sites/${id}`), {
-            protectionOn: !currentlyOn,
+            protectionOn: nextOn,
             updatedAt: Date.now()
           });
-          showToast(!currentlyOn ? "Shield ON kar diya!" : "Shield OFF kar diya!");
+          await syncSiteConfigToDb({ ...site, protectionOn: nextOn });
+          showToast(nextOn ? "Shield ON kar diya!" : "Shield OFF kar diya!");
         } catch (err) {
           showToast("Toggle error: " + err.message);
         }
@@ -1509,7 +1595,9 @@
       } else if (action === "delete") {
         if (!confirm(`"${site.domain || id}" ko delete karna hai?`)) return;
         try {
+          const oldKey = await getCredKey(site.username ?? site.syncUser ?? "", site.password ?? site.syncPass ?? "");
           await remove(ref(db, `sites/${id}`));
+          if (oldKey) await remove(ref(db, `sync/${oldKey}`)).catch(() => {});
           showToast("Website delete ho gayi!");
         } catch (err) {
           showToast("Delete error: " + err.message);
@@ -1540,6 +1628,7 @@
     document.getElementById("edit-site-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const id = document.getElementById("e-id").value;
+      const prevSite = sitesData[id] || {};
       const domain = normalizeDomain(document.getElementById("e-domain").value);
       const listenPort = normalizePortInput(document.getElementById("e-listen").value);
       const targetPort = normalizePortInput(document.getElementById("e-target").value);
@@ -1553,6 +1642,19 @@
       }
 
       try {
+        const oldKey = await getCredKey(prevSite.username ?? prevSite.syncUser ?? "", prevSite.password ?? prevSite.syncPass ?? "");
+        const newKey = await getCredKey(username, password);
+        const updatedSite = {
+          ...prevSite,
+          domain,
+          listenPort,
+          targetPort,
+          rateLimit,
+          username,
+          password,
+          credKey: newKey,
+          updatedAt: Date.now()
+        };
         await update(ref(db, `sites/${id}`), {
           domain,
           listenPort,
@@ -1560,8 +1662,13 @@
           rateLimit,
           username,
           password,
+          credKey: newKey,
           updatedAt: Date.now()
         });
+        if (oldKey && oldKey !== newKey) {
+          await remove(ref(db, `sync/${oldKey}`)).catch(() => {});
+        }
+        await syncSiteConfigToDb(updatedSite);
         closeEditModal();
         showToast("Website details update ho gayi!");
       } catch (err) {
