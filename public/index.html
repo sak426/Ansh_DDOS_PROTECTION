@@ -1,1 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PAID ANSH DDOS PROTECTION - Owner Panel</title>
+  <style>
+    *{box-sizing:border-box}
+    body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;padding:16px;max-width:960px;margin:auto}
+    .card{background:#1e293b;padding:18px;border-radius:12px;margin-bottom:16px;border:1px solid #334155}
+    .topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+    input,button{padding:10px 12px;border-radius:8px;border:none;margin:4px 2px;font-size:14px}
+    input{background:#334155;color:#fff}
+    button{cursor:pointer;font-weight:700}
+    .blue{background:#2563eb;color:#fff}.green{background:#16a34a;color:#fff}.red{background:#dc2626;color:#fff}.amber{background:#d97706;color:#fff}.gray{background:#475569;color:#fff}
+    .row{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center}
+    .item{border-top:1px solid #334155;padding:14px 0}
+    .item:first-child{border-top:none;padding-top:0}
+    .code{background:#020617;color:#38bdf8;padding:10px;border-radius:8px;font-family:monospace;font-size:12px;overflow-x:auto;margin:8px 0}
+    .badge{display:inline-block;padding:4px 8px;border-radius:6px;font-size:12px;font-weight:700}
+    .b-ok{background:#14532d;color:#86efac}.b-off{background:#713f12;color:#fde047}.b-lock{background:#7f1d1d;color:#fca5a5}.b-wait{background:#334155;color:#cbd5e1}.b-owner{background:#1d4ed8;color:#dbeafe}
+    .meta{font-size:13px;color:#94a3b8;margin:6px 0}
+  </style>
+</head>
+<body>
+  <div id="loginBox" class="card" style="max-width:420px;margin:40px auto">
+    <h2 style="margin-top:0">PAID ANSH DDOS PROTECTION</h2>
+    <p class="meta" style="margin-bottom:12px">Owner / Admin Login</p>
+    <input id="loginEmail" type="email" placeholder="Gmail (sakharepurva83@gmail.com)" style="width:100%">
+    <input id="loginPass" type="password" placeholder="Password" style="width:100%">
+    <button class="blue" style="width:100%;margin-top:8px" onclick="login()">Login</button>
+    <p id="loginErr" style="color:#f87171;font-size:13px;margin-bottom:0"></p>
+  </div>
 
+  <div id="app" style="display:none">
+    <div class="topbar">
+      <div>
+        <h2 style="margin:0">PAID ANSH DDOS PROTECTION</h2>
+        <div class="meta" style="margin:4px 0 0">Logged in: <b id="meEmail" style="color:#fff"></b> &nbsp;<span id="meRole" class="badge b-owner"></span></div>
+      </div>
+      <button class="gray" onclick="logout()">Logout</button>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Nayi Website Add Karein</h3>
+      <input id="siteName" placeholder="Website Link (e.g. https://client.com)" style="width:260px">
+      <input id="maxReq" type="number" value="4" min="1" style="width:80px" title="Max req/sec">
+      <button class="blue" onclick="addSite()">Generate VPS Setup</button>
+    </div>
+
+    <div class="card">
+      <h3 style="margin-top:0">Connected Websites</h3>
+      <div id="siteList">Loading...</div>
+    </div>
+
+    <div id="adminCard" class="card" style="display:none">
+      <h3 style="margin-top:0">Team / Co-Admins Manage Karein (Sirf Super Owner)</h3>
+      <p class="meta">Yahan se aap jab chahein kisi ka bhi Gmail add karke use panel access de ya hata sakte hain.</p>
+      <input id="admEmail" type="email" placeholder="Naye Admin ka Gmail" style="width:240px">
+      <input id="admPass" type="text" placeholder="Password set karein" style="width:180px">
+      <button class="green" onclick="addAdmin()">Add Admin</button>
+      <div id="adminList" style="margin-top:14px"></div>
+    </div>
+  </div>
+
+<script>
+  let TOKEN = localStorage.getItem('shield_token') || '';
+  let ROLE = localStorage.getItem('shield_role') || '';
+  let EMAIL = localStorage.getItem('shield_email') || '';
+  let sitesCache = {};
+  let installCmd = '';
+  let pollTimer = null;
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  async function api(url, body) {
+    const r = await fetch(url, {
+      method: body ? 'POST' : 'GET',
+      headers: { 'Content-Type': 'application/json', 'x-auth-token': TOKEN },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 401) {
+      logout();
+      return null;
+    }
+    if (!r.ok) {
+      alert(data.error || 'Error aa gaya');
+      return null;
+    }
+    return data;
+  }
+
+  async function login() {
+    const email = document.getElementById('loginEmail').value.trim();
+    const password = document.getElementById('loginPass').value;
+    document.getElementById('loginErr').textContent = '';
+
+    const r = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      document.getElementById('loginErr').textContent = data.error || 'Login failed';
+      return;
+    }
+
+    TOKEN = data.token;
+    ROLE = data.role;
+    EMAIL = data.email;
+    localStorage.setItem('shield_token', TOKEN);
+    localStorage.setItem('shield_role', ROLE);
+    localStorage.setItem('shield_email', EMAIL);
+    startPanel();
+  }
+
+  function logout() {
+    TOKEN = ''; ROLE = ''; EMAIL = '';
+    localStorage.removeItem('shield_token');
+    localStorage.removeItem('shield_role');
+    localStorage.removeItem('shield_email');
+    if (pollTimer) clearInterval(pollTimer);
+    document.getElementById('app').style.display = 'none';
+    document.getElementById('loginBox').style.display = 'block';
+  }
+
+  async function startPanel() {
+    document.getElementById('loginBox').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    document.getElementById('meEmail').textContent = EMAIL;
+    document.getElementById('meRole').textContent = ROLE === 'owner' ? 'SUPER OWNER' : 'ADMIN';
+    document.getElementById('adminCard').style.display = ROLE === 'owner' ? 'block' : 'none';
+
+    await loadSites();
+    if (ROLE === 'owner') await loadAdmins();
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = setInterval(loadSites, 4000);
+  }
+
+  async function loadSites() {
+    const data = await api('/api/sites');
+    if (!data) return;
+    sitesCache = data.sites || {};
+    installCmd = 'curl -sSL ' + data.panelUrl + '/install.sh | sudo bash';
+    const items = Object.values(sitesCache);
+    const list = document.getElementById('siteList');
+
+    if (!items.length) {
+      list.innerHTML = '<div class="meta">Abhi koi website add nahi hai.</div>';
+      return;
+    }
+
+    list.innerHTML = items.map(s => {
+      const online = s.lastSeen && (Date.now() - s.lastSeen < 20000);
+      let badge = '<span class="badge b-wait">VPS Offline / Waiting</span>';
+      if (online && !s.lastAuthOk) badge = '<span class="badge b-lock">Login Expired — Protection OFF (Silent)</span>';
+      else if (online && s.ddosEnabled) badge = '<span class="badge b-ok">Online — Protected</span>';
+      else if (online) badge = '<span class="badge b-off">Online — Protection OFF</span>';
+
+      return `
+        <div class="item">
+          <div class="row">
+            <div><b style="font-size:16px">${esc(s.name)}</b> &nbsp;${badge}</div>
+            <div>
+              <button class="${s.ddosEnabled ? 'green' : 'red'}" onclick="toggleDdos('${s.id}')">DDoS: ${s.ddosEnabled ? 'ON' : 'OFF'}</button>
+              <button class="amber" onclick="changeCreds('${s.id}')">Change User/Pass</button>
+              <button class="red" onclick="delSite('${s.id}')">Delete</button>
+            </div>
+          </div>
+          <div class="meta">Username: <b style="color:#fff">${esc(s.username)}</b> &nbsp;|&nbsp; Password: <b style="color:#fff">${esc(s.password)}</b> &nbsp;|&nbsp; Limit: <b>${s.maxReq}/sec</b></div>
+          <div class="meta">Verified Humans: <b style="color:#86efac">${s.verified || 0}</b> &nbsp;|&nbsp; Blocked Requests: <b style="color:#fca5a5">${s.blocked || 0}</b> &nbsp;|&nbsp; Added by: ${esc(s.addedBy || '')}</div>
+          <div class="code">${esc(installCmd)}</div>
+          <button class="blue" style="padding:6px 10px;font-size:12px" onclick="copyCmd()">Copy VPS Command</button>
+        </div>`;
+    }).join('');
+  }
+
+  async function addSite() {
+    const name = document.getElementById('siteName').value.trim();
+    const maxReq = document.getElementById('maxReq').value;
+    if (!name) return alert('Website link daalein');
+    const ok = await api('/api/sites/add', { name, maxReq });
+    if (ok) {
+      document.getElementById('siteName').value = '';
+      loadSites();
+    }
+  }
+
+  async function toggleDdos(id) {
+    await api('/api/sites/toggle', { id });
+    loadSites();
+  }
+
+  async function changeCreds(id) {
+    const s = sitesCache[id];
+    if (!s) return;
+    const username = prompt('Naya Username daalein:', s.username);
+    if (!username) return;
+    const password = prompt('Naya Password daalein:', s.password);
+    if (!password) return;
+    const ok = await api('/api/sites/creds', { id, username, password });
+    if (ok) {
+      alert('Login badal diya gaya! Client VPS par protection chupchaap OFF ho jayega jab tak woh naya login na daale.');
+      loadSites();
+    }
+  }
+
+  async function delSite(id) {
+    if (!confirm('Is website ko delete karein?')) return;
+    await api('/api/sites/delete', { id });
+    loadSites();
+  }
+
+  async function loadAdmins() {
+    const data = await api('/api/admins');
+    if (!data) return;
+    const box = document.getElementById('adminList');
+    if (!data.admins.length) {
+      box.innerHTML = '<div class="meta">Abhi koi extra admin add nahi hai.</div>';
+      return;
+    }
+    box.innerHTML = data.admins.map(a => `
+      <div class="item row">
+        <div><b>${esc(a.email)}</b></div>
+        <button class="red" style="padding:6px 10px;font-size:12px" data-email="${esc(a.email)}" onclick="delAdmin(this.dataset.email)">Remove Access</button>
+      </div>
+    `).join('');
+  }
+
+  async function addAdmin() {
+    const email = document.getElementById('admEmail').value.trim();
+    const password = document.getElementById('admPass').value.trim();
+    if (!email || !password) return alert('Gmail aur Password dono daalein');
+    const ok = await api('/api/admins/add', { email, password });
+    if (ok) {
+      document.getElementById('admEmail').value = '';
+      document.getElementById('admPass').value = '';
+      loadAdmins();
+    }
+  }
+
+  async function delAdmin(email) {
+    if (!confirm(email + ' ka access hatayein?')) return;
+    await api('/api/admins/delete', { email });
+    loadAdmins();
+  }
+
+  function copyCmd() {
+    navigator.clipboard.writeText(installCmd);
+    alert('VPS install command copy ho gaya!');
+  }
+
+  if (TOKEN) startPanel();
+</script>
+</body>
+</html>
