@@ -330,9 +330,27 @@
       margin-bottom: 18px;
     }
 
+    .panel-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
     .panel h2 {
       font-size: 16px;
       font-weight: 700;
+    }
+
+    .auto-note {
+      font-size: 12px;
+      color: var(--green-text);
+      background: var(--green-soft);
+      border: 1px solid rgba(74, 222, 128, 0.3);
+      border-radius: 8px;
+      padding: 8px 12px;
       margin-bottom: 14px;
     }
 
@@ -670,7 +688,7 @@
         <div class="brand-icon">A</div>
         <div>
           <div class="brand-title">PAID ANSH DDOS PROTECTION</div>
-          <div class="brand-sub">VPS Proxy &amp; Static Site Shield Panel</div>
+          <div class="brand-sub">Auto Port-Detect VPS Proxy &amp; Static Site Shield</div>
         </div>
       </div>
       <div class="account-bar">
@@ -707,20 +725,18 @@
     <!-- PROTECTED WEBSITES TAB -->
     <section id="tab-sites">
       <div class="panel">
-        <h2>Add New Protected Website</h2>
+        <div class="panel-head">
+          <h2>Add New Protected Website</h2>
+          <span class="pill pill-online">AUTO PORT-DETECT ON</span>
+        </div>
+        <div class="auto-note">
+          Port bharne ki zaroorat nahi — VPS par install command chalte hi active web port aur free listen port automatically detect ho jayenge.
+        </div>
         <form id="add-site-form">
           <div class="form-grid">
-            <div class="form-group full">
+            <div class="form-group">
               <label for="f-domain">Website Domain</label>
               <input id="f-domain" type="text" placeholder="gp.voidhost.bond" required />
-            </div>
-            <div class="form-group">
-              <label for="f-listen">Public Listen Port</label>
-              <input id="f-listen" type="number" min="1" max="65535" value="80" required />
-            </div>
-            <div class="form-group">
-              <label for="f-target">Backend Target Port</label>
-              <input id="f-target" type="number" min="1" max="65535" value="3000" required />
             </div>
             <div class="form-group">
               <label for="f-rate">Rate Limit (Req / Sec)</label>
@@ -730,7 +746,7 @@
               <label for="f-user">Client Sync Username</label>
               <input id="f-user" type="text" placeholder="Auto-generate ya type karein" required />
             </div>
-            <div class="form-group full">
+            <div class="form-group">
               <label for="f-pass">Client Sync Password</label>
               <input id="f-pass" type="text" placeholder="Auto-generate ya type karein" required />
             </div>
@@ -750,7 +766,7 @@
     <!-- MANAGE ADMINS TAB (SUPER OWNER ONLY) -->
     <section id="tab-admins" class="hidden">
       <div class="panel">
-        <h2>Add Co-Admin</h2>
+        <h2 style="margin-bottom:14px;">Add Co-Admin</h2>
         <form id="add-admin-form">
           <div class="form-grid">
             <div class="form-group full">
@@ -765,7 +781,7 @@
       </div>
 
       <div class="panel">
-        <h2>Authorized Admins</h2>
+        <h2 style="margin-bottom:14px;">Authorized Admins</h2>
         <div id="admins-list">
           <div class="empty-state">Loading admins...</div>
         </div>
@@ -785,12 +801,12 @@
             <input id="e-domain" type="text" required />
           </div>
           <div class="form-group">
-            <label for="e-listen">Public Listen Port</label>
-            <input id="e-listen" type="number" min="1" max="65535" required />
+            <label for="e-listen">Public Listen Port (auto ya number)</label>
+            <input id="e-listen" type="text" placeholder="auto" required />
           </div>
           <div class="form-group">
-            <label for="e-target">Backend Target Port</label>
-            <input id="e-target" type="number" min="1" max="65535" required />
+            <label for="e-target">Backend Target Port (auto ya number)</label>
+            <input id="e-target" type="text" placeholder="auto" required />
           </div>
           <div class="form-group">
             <label for="e-rate">Rate Limit (Req / Sec)</label>
@@ -818,7 +834,7 @@
 
   <div id="toast" class="hidden"></div>
 
-  <!-- Human Gate Script (runs immediately, independent of Firebase) -->
+  <!-- Human Gate Script -->
   <script>
     (function () {
       const gate = document.getElementById("ansh-verify-gate");
@@ -918,7 +934,6 @@
     const db = getDatabase(app);
     const provider = new GoogleAuthProvider();
 
-    // State
     let currentUser = null;
     let isOwner = false;
     let sitesData = {};
@@ -930,7 +945,6 @@
     let heartbeatTimer = null;
     let toastTimer = null;
 
-    // Elements
     const authView = document.getElementById("auth-view");
     const deniedView = document.getElementById("denied-view");
     const appView = document.getElementById("app-view");
@@ -953,7 +967,6 @@
     const adminsList = document.getElementById("admins-list");
     const editModal = document.getElementById("edit-modal");
 
-    // Helpers
     function showToast(msg) {
       const el = document.getElementById("toast");
       el.textContent = msg;
@@ -979,6 +992,14 @@
         .split("?")[0]
         .split("#")[0]
         .toLowerCase();
+    }
+
+    function normalizePortInput(raw) {
+      const s = String(raw ?? "").trim().toLowerCase();
+      if (!s || s === "auto") return "auto";
+      const n = Number(s);
+      if (Number.isInteger(n) && n >= 1 && n <= 65535) return n;
+      return null;
     }
 
     function sanitizeKey(str) {
@@ -1015,8 +1036,8 @@
     function buildInstallCommand(site) {
       const u = safeArg(site.username || site.syncUser || "");
       const p = safeArg(site.password || site.syncPass || "");
-      const listen = safeArg(site.listenPort ?? site.publicPort ?? 80);
-      const target = safeArg(site.targetPort ?? 3000);
+      const listen = safeArg(site.listenPort ?? site.publicPort ?? "auto") || "auto";
+      const target = safeArg(site.targetPort ?? "auto") || "auto";
       const domain = safeArg(site.domain || "");
       return `curl -sL ${INSTALL_SCRIPT_URL} | sudo bash -s -- "${u}" "${p}" "${listen}" "${target}" "${domain}" "${PANEL_BASE_URL}"`;
     }
@@ -1101,7 +1122,6 @@
       el.classList.remove("hidden");
     }
 
-    // Check if signed-in email is authorized admin
     async function checkAdminAccess(email) {
       const clean = email.toLowerCase();
       if (clean === OWNER_EMAIL) return true;
@@ -1119,7 +1139,6 @@
           }
         }
       } catch (err) {
-        // Fallback single-key reads if list read is restricted by RTDB rules
         for (const k of [emailKeyComma(clean), sanitizeKey(clean)]) {
           try {
             const s = await get(ref(db, `admins/${k}`));
@@ -1130,7 +1149,6 @@
       return false;
     }
 
-    // Render Sites & Live Stats
     function renderSites() {
       const entries = Object.entries(sitesData || {});
       let activeCount = 0;
@@ -1162,8 +1180,24 @@
         totalBlocked += stats.blocked;
 
         const domain = site.domain || id;
-        const listenPort = site.listenPort ?? site.publicPort ?? 80;
-        const targetPort = site.targetPort ?? 3000;
+        const rawListen = site.listenPort ?? site.publicPort ?? "auto";
+        const rawTarget = site.targetPort ?? "auto";
+        const isAutoListen = !rawListen || String(rawListen).toLowerCase() === "auto";
+        const isAutoTarget = !rawTarget || String(rawTarget).toLowerCase() === "auto";
+        const detectedListen = syncObj.listenPort ?? syncObj.detectedListenPort ?? "";
+        const detectedTarget = syncObj.targetPort ?? syncObj.detectedTargetPort ?? "";
+
+        let portsDisplay;
+        if (isAutoListen || isAutoTarget) {
+          if (detectedListen && detectedTarget) {
+            portsDisplay = `${detectedListen} → ${detectedTarget} (AUTO)`;
+          } else {
+            portsDisplay = `${isAutoListen ? "AUTO" : rawListen} → ${isAutoTarget ? "AUTO" : rawTarget}`;
+          }
+        } else {
+          portsDisplay = `${rawListen} → ${rawTarget}`;
+        }
+
         const rateLimit = site.rateLimit ?? 4;
         const username = site.username ?? site.syncUser ?? "";
         const password = site.password ?? site.syncPass ?? "";
@@ -1186,7 +1220,7 @@
             <div class="meta-grid">
               <div class="meta-item">
                 <div class="meta-label">Ports (Public → Target)</div>
-                <div class="meta-value">${escapeHtml(listenPort)} → ${escapeHtml(targetPort)}</div>
+                <div class="meta-value">${escapeHtml(portsDisplay)}</div>
               </div>
               <div class="meta-item">
                 <div class="meta-label">Rate Limit</div>
@@ -1240,7 +1274,6 @@
       sitesList.innerHTML = cardsHtml;
     }
 
-    // Render Admins
     function renderAdmins() {
       const entries = Object.entries(adminsData || {});
       if (entries.length === 0) {
@@ -1304,11 +1337,9 @@
         );
       }
 
-      // Periodically refresh online/offline indicator
       heartbeatTimer = setInterval(renderSites, 15000);
     }
 
-    // Tabs
     function switchTab(target) {
       if (target === "admins" && isOwner) {
         tabBtnSites.classList.remove("active");
@@ -1326,7 +1357,6 @@
     tabBtnSites.addEventListener("click", () => switchTab("sites"));
     tabBtnAdmins.addEventListener("click", () => switchTab("admins"));
 
-    // Auth Actions
     document.getElementById("google-login-btn").addEventListener("click", async () => {
       authError.classList.add("hidden");
       try {
@@ -1396,7 +1426,7 @@
       startListeners();
     });
 
-    // Add Site Form
+    // Add Site Form (Auto ports)
     document.getElementById("auto-gen-btn").addEventListener("click", () => {
       const creds = generateCredentials();
       document.getElementById("f-user").value = creds.username;
@@ -1407,8 +1437,6 @@
     document.getElementById("add-site-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const domain = normalizeDomain(document.getElementById("f-domain").value);
-      const listenPort = Number(document.getElementById("f-listen").value);
-      const targetPort = Number(document.getElementById("f-target").value);
       const rateLimit = Number(document.getElementById("f-rate").value);
       const username = safeArg(document.getElementById("f-user").value);
       const password = safeArg(document.getElementById("f-pass").value);
@@ -1422,8 +1450,8 @@
         const newRef = push(ref(db, "sites"));
         await set(newRef, {
           domain,
-          listenPort,
-          targetPort,
+          listenPort: "auto",
+          targetPort: "auto",
           rateLimit,
           username,
           password,
@@ -1435,7 +1463,7 @@
         document.getElementById("f-domain").value = "";
         document.getElementById("f-user").value = "";
         document.getElementById("f-pass").value = "";
-        showToast(`${domain} add ho gaya!`);
+        showToast(`${domain} add ho gaya (Auto Port Mode)!`);
       } catch (err) {
         showToast("Save error: " + err.message);
       } finally {
@@ -1443,7 +1471,7 @@
       }
     });
 
-    // Card Actions (Event Delegation)
+    // Card Actions
     sitesList.addEventListener("click", async (e) => {
       const btn = e.target.closest("button[data-action]");
       if (!btn) return;
@@ -1466,14 +1494,14 @@
           showToast("Toggle error: " + err.message);
         }
       } else if (action === "copy-vps") {
-        await copyText(buildInstallCommand(site), "VPS Install Command copied!");
+        await copyText(buildInstallCommand(site), "Auto VPS Install Command copied!");
       } else if (action === "copy-verify") {
         await copyText(buildVerifySnippet(), "HTML Verify Code copied!");
       } else if (action === "edit") {
         document.getElementById("e-id").value = id;
         document.getElementById("e-domain").value = site.domain || "";
-        document.getElementById("e-listen").value = site.listenPort ?? site.publicPort ?? 80;
-        document.getElementById("e-target").value = site.targetPort ?? 3000;
+        document.getElementById("e-listen").value = site.listenPort ?? site.publicPort ?? "auto";
+        document.getElementById("e-target").value = site.targetPort ?? "auto";
         document.getElementById("e-rate").value = site.rateLimit ?? 4;
         document.getElementById("e-user").value = site.username ?? site.syncUser ?? "";
         document.getElementById("e-pass").value = site.password ?? site.syncPass ?? "";
@@ -1513,13 +1541,16 @@
       e.preventDefault();
       const id = document.getElementById("e-id").value;
       const domain = normalizeDomain(document.getElementById("e-domain").value);
-      const listenPort = Number(document.getElementById("e-listen").value);
-      const targetPort = Number(document.getElementById("e-target").value);
+      const listenPort = normalizePortInput(document.getElementById("e-listen").value);
+      const targetPort = normalizePortInput(document.getElementById("e-target").value);
       const rateLimit = Number(document.getElementById("e-rate").value);
       const username = safeArg(document.getElementById("e-user").value);
       const password = safeArg(document.getElementById("e-pass").value);
 
       if (!id || !domain || !username || !password) return;
+      if (listenPort === null || targetPort === null) {
+        return showToast("Port mein 'auto' ya 1–65535 number likhein!");
+      }
 
       try {
         await update(ref(db, `sites/${id}`), {
