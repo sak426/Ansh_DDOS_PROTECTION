@@ -219,20 +219,28 @@
       <div class="panel">
         <div class="panel-head">
           <h2>Add New Protected Website</h2>
-          <span class="pill pill-online">7-LAYER + AUTO PORT</span>
+          <span class="pill pill-online">7-LAYER + PORT CONTROL</span>
         </div>
         <div class="auto-note">
-          VPS par command chalate hi PAID ANSH DDOS PROTECTION menu aayega — 1 dabane par Install aur 2 dabane par Uninstall hoga.
+          Exact port number (jaise 8081 / 80) ya <strong>auto</strong> dono daal sakte ho. VPS par command chalate hi 1 Install / 2 Uninstall menu aayega.
         </div>
         <form id="add-site-form">
           <div class="form-grid">
             <div class="form-group">
               <label for="f-domain">Website Domain</label>
-              <input id="f-domain" type="text" placeholder="gp.voidhost.bond" required />
+              <input id="f-domain" type="text" placeholder="panel.voidhost.bond" required />
             </div>
             <div class="form-group">
               <label for="f-rate">Rate Limit (Req / Sec)</label>
               <input id="f-rate" type="number" min="1" max="1000" value="4" required />
+            </div>
+            <div class="form-group">
+              <label for="f-listen">Public Listen Port (e.g. 8081 ya auto)</label>
+              <input id="f-listen" type="text" value="8081" placeholder="8081 ya auto" required />
+            </div>
+            <div class="form-group">
+              <label for="f-target">Backend Target Port (e.g. 80 ya auto)</label>
+              <input id="f-target" type="text" value="80" placeholder="80 ya auto" required />
             </div>
             <div class="form-group">
               <label for="f-user">Client Sync Username</label>
@@ -284,8 +292,8 @@
         <input id="e-id" type="hidden" />
         <div class="form-grid">
           <div class="form-group full"><label for="e-domain">Website Domain</label><input id="e-domain" type="text" required /></div>
-          <div class="form-group"><label for="e-listen">Public Listen Port (auto ya number)</label><input id="e-listen" type="text" required /></div>
-          <div class="form-group"><label for="e-target">Backend Target Port (auto ya number)</label><input id="e-target" type="text" required /></div>
+          <div class="form-group"><label for="e-listen">Public Listen Port (e.g. 8081 ya auto)</label><input id="e-listen" type="text" required /></div>
+          <div class="form-group"><label for="e-target">Backend Target Port (e.g. 80 ya auto)</label><input id="e-target" type="text" required /></div>
           <div class="form-group"><label for="e-rate">Rate Limit (Req / Sec)</label><input id="e-rate" type="number" min="1" max="1000" required /></div>
           <div class="form-group"><label for="e-user">Sync Username</label><input id="e-user" type="text" required /></div>
           <div class="form-group full"><label for="e-pass">Sync Password</label><input id="e-pass" type="text" required /></div>
@@ -614,18 +622,25 @@
       e.preventDefault();
       const domain = normalizeDomain(document.getElementById("f-domain").value);
       const rateLimit = Number(document.getElementById("f-rate").value);
+      const listenPort = normalizePortInput(document.getElementById("f-listen").value);
+      const targetPort = normalizePortInput(document.getElementById("f-target").value);
       const username = safeArg(document.getElementById("f-user").value);
       const password = safeArg(document.getElementById("f-pass").value);
+
       if (!domain || !username || !password) return showToast("Saari details bharein!");
+      if (listenPort === null || targetPort === null) return showToast("Port mein 1-65535 ya 'auto' dalein!");
+      if (listenPort !== "auto" && targetPort !== "auto" && listenPort === targetPort) {
+        return showToast("Listen Port aur Target Port same nahi ho sakte!");
+      }
 
       const credKey = await getCredKey(username, password);
-      const siteObj = { domain, listenPort: "auto", targetPort: "auto", rateLimit, username, password, credKey, protectionOn: true, createdAt: Date.now() };
+      const siteObj = { domain, listenPort, targetPort, rateLimit, username, password, credKey, protectionOn: true, createdAt: Date.now() };
       await set(push(ref(db, "sites")), siteObj);
       await syncSiteConfigToDb(siteObj);
       document.getElementById("f-domain").value = "";
       document.getElementById("f-user").value = "";
       document.getElementById("f-pass").value = "";
-      showToast(`${domain} added!`);
+      showToast(`${domain} (${listenPort} → ${targetPort}) added!`);
     });
 
     sitesList.addEventListener("click", async (e) => {
@@ -645,8 +660,8 @@
       } else if (action === "edit") {
         document.getElementById("e-id").value = id;
         document.getElementById("e-domain").value = site.domain || "";
-        document.getElementById("e-listen").value = site.listenPort ?? "auto";
-        document.getElementById("e-target").value = site.targetPort ?? "auto";
+        document.getElementById("e-listen").value = site.listenPort ?? "8081";
+        document.getElementById("e-target").value = site.targetPort ?? "80";
         document.getElementById("e-rate").value = site.rateLimit ?? 4;
         document.getElementById("e-user").value = site.username || "";
         document.getElementById("e-pass").value = site.password || "";
@@ -661,6 +676,9 @@
     });
 
     document.getElementById("e-cancel-btn").addEventListener("click", () => editModal.classList.add("hidden"));
+    editModal.addEventListener("click", (e) => { if (e.target === editModal) editModal.classList.add("hidden"); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") editModal.classList.add("hidden"); });
+
     document.getElementById("e-gen-btn").addEventListener("click", () => {
       const c = generateCredentials();
       document.getElementById("e-user").value = c.username;
@@ -677,7 +695,11 @@
       const rateLimit = Number(document.getElementById("e-rate").value);
       const username = safeArg(document.getElementById("e-user").value);
       const password = safeArg(document.getElementById("e-pass").value);
+
       if (listenPort === null || targetPort === null) return showToast("Port mein 'auto' ya 1-65535 dalein!");
+      if (listenPort !== "auto" && targetPort !== "auto" && listenPort === targetPort) {
+        return showToast("Listen Port aur Target Port same nahi ho sakte!");
+      }
 
       const oldKey = await getCredKey(prev.username, prev.password);
       const newKey = await getCredKey(username, password);
