@@ -1,1 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PAID ANSH DDOS PROTECTION</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --card: #111827;
+      --card-2: #0b1220;
+      --border: #1e293b;
+      --border-soft: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --blue: #2563eb;
+      --green: #16a34a;
+      --green-soft: rgba(22, 163, 74, 0.16);
+      --green-text: #4ade80;
+      --red: #dc2626;
+      --red-soft: rgba(220, 38, 38, 0.16);
+      --red-text: #f87171;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --cyan-soft: rgba(56, 189, 248, 0.14);
+      --cyan-text: #38bdf8;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #0f1f3d 0%, var(--bg) 52%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.45;
+    }
+    .hidden { display: none !important; }
+    .center-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .auth-card {
+      width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 32px 26px; text-align: center; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .auth-badge {
+      display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: 1px;
+      padding: 5px 12px; border-radius: 999px; background: var(--cyan-soft); color: var(--cyan-text); margin-bottom: 14px;
+    }
+    .auth-card h1 { font-size: 22px; margin-bottom: 8px; }
+    .auth-card p { font-size: 14px; color: var(--muted); margin-bottom: 22px; }
+    .auth-error {
+      margin-top: 14px; font-size: 13px; color: var(--red-text); background: var(--red-soft);
+      border: 1px solid rgba(220, 38, 38, 0.35); padding: 10px 12px; border-radius: 8px; text-align: left;
+    }
+    .container { max-width: 1080px; margin: 0 auto; padding: 18px 16px 48px; }
+    .topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 18px; margin-bottom: 18px;
+    }
+    .brand-wrap { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #2563eb, #06b6d4);
+      display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 16px; color: #fff;
+    }
+    .brand-title { font-size: 16px; font-weight: 800; letter-spacing: 0.4px; }
+    .brand-sub { font-size: 12px; color: var(--muted); }
+    .account-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .user-email { font-size: 13px; color: var(--muted); word-break: break-all; }
+    .role-badge {
+      font-size: 11px; font-weight: 800; letter-spacing: 0.6px; padding: 4px 10px; border-radius: 999px;
+      background: var(--amber-soft); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+    .role-badge.admin { background: var(--cyan-soft); color: var(--cyan-text); border-color: rgba(56, 189, 248, 0.35); }
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 18px; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .stat-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .stat-val { font-size: 26px; font-weight: 800; }
+    .stat-val.green { color: var(--green-text); }
+    .stat-val.blue { color: var(--cyan-text); }
+    .stat-val.red { color: var(--red-text); }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .tab-btn {
+      background: var(--card); color: var(--muted); border: 1px solid var(--border);
+      border-radius: 9px; padding: 10px 16px; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--blue); border-color: var(--blue); color: #fff; }
+    .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; margin-bottom: 18px; }
+    .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+    .panel h2 { font-size: 16px; font-weight: 700; }
+    .auto-note {
+      font-size: 12px; color: var(--green-text); background: var(--green-soft);
+      border: 1px solid rgba(74, 222, 128, 0.3); border-radius: 8px; padding: 8px 12px; margin-bottom: 14px;
+    }
+    .form-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    .form-group.full { grid-column: 1 / -1; }
+    label { font-size: 12px; font-weight: 600; color: var(--muted); }
+    input {
+      background: var(--card-2); border: 1px solid var(--border-soft); border-radius: 8px;
+      color: var(--text); padding: 10px 12px; font-size: 14px; width: 100%; outline: none;
+    }
+    input:focus { border-color: #3b82f6; box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2); }
+    .form-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border: none; border-radius: 8px; padding: 9px 14px; font-size: 13px; font-weight: 600;
+      cursor: pointer; color: #fff; background: var(--border-soft);
+    }
+    .btn:hover { opacity: 0.92; }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--blue); }
+    .btn-green { background: var(--green); }
+    .btn-red { background: var(--red); }
+    .btn-dark { background: #1f2937; border: 1px solid var(--border-soft); }
+    .btn-danger-outline { background: transparent; color: var(--red-text); border: 1px solid rgba(220, 38, 38, 0.45); }
+    .btn-sm { padding: 7px 11px; font-size: 12px; }
+    .btn-full { width: 100%; padding: 12px 16px; font-size: 15px; }
+    .site-list { display: flex; flex-direction: column; gap: 14px; }
+    .site-card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+    .site-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .site-domain { font-size: 17px; font-weight: 800; word-break: break-all; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill { font-size: 11px; font-weight: 800; letter-spacing: 0.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid transparent; }
+    .pill-online { background: var(--green-soft); color: var(--green-text); border-color: rgba(74, 222, 128, 0.3); }
+    .pill-offline { background: rgba(148, 163, 184, 0.14); color: var(--muted); border-color: rgba(148, 163, 184, 0.25); }
+    .pill-on { background: rgba(37, 99, 235, 0.2); color: #60a5fa; border-color: rgba(96, 165, 250, 0.35); }
+    .pill-off { background: var(--red-soft); color: var(--red-text); border-color: rgba(248, 113, 113, 0.35); }
+    .meta-grid {
+      display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px;
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 9px; padding: 12px; margin-bottom: 12px;
+    }
+    .meta-label { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+    .meta-value { font-size: 13px; font-weight: 700; word-break: break-all; }
+    .cmd-box {
+      background: #04070d; border: 1px solid #1e293b; border-radius: 8px; padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px; color: #a5f3fc; overflow-x: auto; white-space: nowrap; margin-bottom: 12px;
+    }
+    .card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .empty-state {
+      text-align: center; color: var(--muted); padding: 28px 16px; background: var(--card);
+      border: 1px dashed var(--border-soft); border-radius: var(--radius); font-size: 14px;
+    }
+    .admin-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      background: var(--card-2); border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px; margin-bottom: 8px;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; z-index: 1000; background: rgba(2, 6, 23, 0.78);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .modal-card {
+      width: 100%; max-width: 520px; background: var(--card); border: 1px solid var(--border-soft);
+      border-radius: 14px; padding: 20px; max-height: 92vh; overflow-y: auto;
+    }
+    .modal-card h3 { font-size: 17px; margin-bottom: 14px; }
+    #toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 2000;
+      background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 10px 18px;
+      border-radius: 999px; font-size: 13px; font-weight: 600; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+    }
+    @media (max-width: 900px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .meta-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 560px) {
+      .form-grid { grid-template-columns: 1fr; }
+      .brand-title { font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="auth-view" class="center-screen">
+    <div class="auth-card">
+      <span class="auth-badge">7-LAYER DDOS CONTROL PANEL</span>
+      <h1>PAID ANSH DDOS PROTECTION</h1>
+      <p>Dashboard access karne ke liye apne authorized Google account se login karein.</p>
+      <button id="google-login-btn" type="button" class="btn btn-primary btn-full">Sign in with Google</button>
+      <div id="auth-error" class="auth-error hidden"></div>
+    </div>
+  </div>
 
+  <div id="denied-view" class="center-screen hidden">
+    <div class="auth-card">
+      <span class="auth-badge" style="background:var(--red-soft);color:var(--red-text);">ACCESS DENIED</span>
+      <h1>Unauthorized Account</h1>
+      <p id="denied-email-text">Yeh account is panel ke liye authorized nahi hai.</p>
+      <button id="denied-logout-btn" type="button" class="btn btn-dark btn-full">Logout</button>
+    </div>
+  </div>
+
+  <div id="app-view" class="container hidden">
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div class="brand-icon">A</div>
+        <div>
+          <div class="brand-title">PAID ANSH DDOS PROTECTION</div>
+          <div class="brand-sub">Full 7-Layer Shield (L3 + L4 + L7) Control Panel</div>
+        </div>
+      </div>
+      <div class="account-bar">
+        <span id="user-email" class="user-email"></span>
+        <span id="user-role" class="role-badge">ADMIN</span>
+        <button id="logout-btn" type="button" class="btn btn-dark btn-sm">Logout</button>
+      </div>
+    </header>
+
+    <section class="stats-grid">
+      <div class="stat-card"><div class="stat-label">Total Websites</div><div id="stat-total" class="stat-val">0</div></div>
+      <div class="stat-card"><div class="stat-label">Shield Active</div><div id="stat-active" class="stat-val blue">0</div></div>
+      <div class="stat-card"><div class="stat-label">Online VPS</div><div id="stat-online" class="stat-val green">0</div></div>
+      <div class="stat-card"><div class="stat-label">Blocked Attacks</div><div id="stat-blocked" class="stat-val red">0</div></div>
+    </section>
+
+    <nav class="tabs">
+      <button id="tab-btn-sites" type="button" class="tab-btn active">Protected Websites</button>
+      <button id="tab-btn-admins" type="button" class="tab-btn hidden">Manage Admins</button>
+    </nav>
+
+    <section id="tab-sites">
+      <div class="panel">
+        <div class="panel-head">
+          <h2>Add New Protected Website</h2>
+          <span class="pill pill-online">7-LAYER + AUTO PORT</span>
+        </div>
+        <div class="auto-note">
+          VPS par command chalate hi PAID ANSH DDOS PROTECTION menu aayega — 1 dabane par Install aur 2 dabane par Uninstall hoga.
+        </div>
+        <form id="add-site-form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="f-domain">Website Domain</label>
+              <input id="f-domain" type="text" placeholder="gp.voidhost.bond" required />
+            </div>
+            <div class="form-group">
+              <label for="f-rate">Rate Limit (Req / Sec)</label>
+              <input id="f-rate" type="number" min="1" max="1000" value="4" required />
+            </div>
+            <div class="form-group">
+              <label for="f-user">Client Sync Username</label>
+              <input id="f-user" type="text" placeholder="Auto-generate ya type karein" required />
+            </div>
+            <div class="form-group">
+              <label for="f-pass">Client Sync Password</label>
+              <input id="f-pass" type="text" placeholder="Auto-generate ya type karein" required />
+            </div>
+          </div>
+          <div class="form-actions">
+            <button id="auto-gen-btn" type="button" class="btn btn-dark">Auto-Generate User/Pass</button>
+            <button id="add-site-btn" type="submit" class="btn btn-primary">+ Add Website &amp; Generate Command</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="sites-list" class="site-list">
+        <div class="empty-state">Abhi koi website add nahi ki gayi hai.</div>
+      </div>
+    </section>
+
+    <section id="tab-admins" class="hidden">
+      <div class="panel">
+        <h2 style="margin-bottom:14px;">Add Co-Admin</h2>
+        <form id="add-admin-form">
+          <div class="form-grid">
+            <div class="form-group full">
+              <label for="admin-email-input">Admin Gmail Address</label>
+              <input id="admin-email-input" type="email" placeholder="example@gmail.com" required />
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary">+ Add Admin</button>
+          </div>
+        </form>
+      </div>
+      <div class="panel">
+        <h2 style="margin-bottom:14px;">Authorized Admins</h2>
+        <div id="admins-list"><div class="empty-state">Loading admins...</div></div>
+      </div>
+    </section>
+  </div>
+
+  <div id="edit-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <h3>Edit Website / Ports / User-Pass</h3>
+      <form id="edit-site-form">
+        <input id="e-id" type="hidden" />
+        <div class="form-grid">
+          <div class="form-group full"><label for="e-domain">Website Domain</label><input id="e-domain" type="text" required /></div>
+          <div class="form-group"><label for="e-listen">Public Listen Port (auto ya number)</label><input id="e-listen" type="text" required /></div>
+          <div class="form-group"><label for="e-target">Backend Target Port (auto ya number)</label><input id="e-target" type="text" required /></div>
+          <div class="form-group"><label for="e-rate">Rate Limit (Req / Sec)</label><input id="e-rate" type="number" min="1" max="1000" required /></div>
+          <div class="form-group"><label for="e-user">Sync Username</label><input id="e-user" type="text" required /></div>
+          <div class="form-group full"><label for="e-pass">Sync Password</label><input id="e-pass" type="text" required /></div>
+        </div>
+        <div class="form-actions" style="justify-content:space-between;">
+          <button id="e-gen-btn" type="button" class="btn btn-dark">Auto-Generate User/Pass</button>
+          <div style="display:flex;gap:8px;">
+            <button id="e-cancel-btn" type="button" class="btn btn-dark">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { getDatabase, ref, onValue, set, update, remove, push, get } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCvRZQirNX6GDt4767aSuqh3UrFPCKhZvQ",
+      authDomain: "ansh-ddos-protection.firebaseapp.com",
+      databaseURL: "https://ansh-ddos-protection-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "ansh-ddos-protection",
+      storageBucket: "ansh-ddos-protection.firebasestorage.app",
+      messagingSenderId: "30273073650",
+      appId: "1:30273073650:web:a73292f5843172a42a3b6b",
+      measurementId: "G-XHG2QC85Y6"
+    };
+
+    const OWNER_EMAIL = "sakharepurva83@gmail.com";
+    const PANEL_BASE_URL = "https://sak426.github.io/Ansh_DDOS_PROTECTION";
+    const INSTALL_SCRIPT_URL = `${PANEL_BASE_URL}/install.sh`;
+    const ONLINE_TIMEOUT_MS = 90 * 1000;
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+    const provider = new GoogleAuthProvider();
+
+    let currentUser = null, isOwner = false;
+    let sitesData = {}, syncData = {}, adminsData = {};
+    let sitesLoaded = false, syncLoaded = false;
+    let unsubSites = null, unsubSync = null, unsubAdmins = null, heartbeatTimer = null, toastTimer = null;
+    const credKeyCache = new Map(), autoHealedKeys = new Set();
+
+    const authView = document.getElementById("auth-view");
+    const deniedView = document.getElementById("denied-view");
+    const appView = document.getElementById("app-view");
+    const authError = document.getElementById("auth-error");
+    const sitesList = document.getElementById("sites-list");
+    const adminsList = document.getElementById("admins-list");
+    const editModal = document.getElementById("edit-modal");
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    }
+    function normalizeDomain(raw) {
+      return String(raw || "").trim().replace(/^https?:\/\//i,"").split("/")[0].split("?")[0].split("#")[0].toLowerCase();
+    }
+    function normalizePortInput(raw) {
+      const s = String(raw ?? "").trim().toLowerCase();
+      if (!s || s === "auto") return "auto";
+      const n = Number(s);
+      return Number.isInteger(n) && n >= 1 && n <= 65535 ? n : null;
+    }
+    function emailKeyComma(email) { return String(email || "").trim().toLowerCase().replace(/\./g, ","); }
+    function safeArg(val) { return String(val ?? "").replace(/["`$\\]/g, "").trim(); }
+
+    async function getCredKey(u, p) {
+      const keyStr = `${String(u || "").trim()}:${String(p || "").trim()}`;
+      if (keyStr === ":") return "";
+      if (credKeyCache.has(keyStr)) return credKeyCache.get(keyStr);
+      const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(keyStr));
+      const hex = Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+      credKeyCache.set(keyStr, hex);
+      return hex;
+    }
+
+    async function syncSiteConfigToDb(site) {
+      const credKey = await getCredKey(site.username, site.password);
+      if (!credKey) return "";
+      const protectionOn = site.protectionOn !== undefined ? Boolean(site.protectionOn) : true;
+      await update(ref(db, `sync/${credKey}`), {
+        domain: site.domain || "",
+        protectionOn,
+        enabled: protectionOn,
+        rateLimit: Number(site.rateLimit ?? 4) || 4,
+        updatedAt: Date.now()
+      });
+      return credKey;
+    }
+
+    function generateCredentials() {
+      const rnd = (len, pool) => {
+        const arr = new Uint32Array(len);
+        window.crypto.getRandomValues(arr);
+        return Array.from(arr, x => pool[x % pool.length]).join("");
+      };
+      return {
+        username: "ansh_" + rnd(6, "abcdefghijklmnopqrstuvwxyz0123456789"),
+        password: rnd(14, "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789")
+      };
+    }
+
+    function buildMenuCommand(site) {
+      const u = safeArg(site.username || "");
+      const p = safeArg(site.password || "");
+      const listen = safeArg(site.listenPort ?? "auto") || "auto";
+      const target = safeArg(site.targetPort ?? "auto") || "auto";
+      const domain = safeArg(site.domain || "");
+      return `curl -fsSL ${INSTALL_SCRIPT_URL} -o /tmp/ansh.sh && sudo bash /tmp/ansh.sh "${u}" "${p}" "${listen}" "${target}" "${domain}" "${PANEL_BASE_URL}"`;
+    }
+
+    async function copyText(text, msg) {
+      try { await navigator.clipboard.writeText(text); }
+      catch {
+        const ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+      }
+      showToast(msg);
+    }
+
+    function getSyncEntry(site) {
+      const key = credKeyCache.get(`${String(site.username || "").trim()}:${String(site.password || "").trim()}`) || site.credKey;
+      return (key && syncData && syncData[key]) ? syncData[key] : {};
+    }
+
+    function renderSites() {
+      const entries = Object.entries(sitesData || {});
+      let activeCount = 0, onlineCount = 0, totalBlocked = 0;
+
+      if (!entries.length) {
+        document.getElementById("stat-total").textContent = "0";
+        document.getElementById("stat-active").textContent = "0";
+        document.getElementById("stat-online").textContent = "0";
+        document.getElementById("stat-blocked").textContent = "0";
+        sitesList.innerHTML = `<div class="empty-state">Abhi koi website add nahi ki gayi hai.</div>`;
+        return;
+      }
+
+      entries.sort((a, b) => Number(b[1]?.createdAt || 0) - Number(a[1]?.createdAt || 0));
+
+      sitesList.innerHTML = entries.map(([id, site]) => {
+        const syncObj = getSyncEntry(site);
+        const s = syncObj.stats || {};
+        const lastSeen = Number(s.lastSeen ?? syncObj.lastSeen ?? 0);
+        const online = lastSeen > 0 && (Date.now() - lastSeen < ONLINE_TIMEOUT_MS);
+        const protectionOn = site.protectionOn !== undefined ? Boolean(site.protectionOn) : true;
+        const total = Number(s.totalRequests || 0);
+        const blocked = Number(s.blockedRequests || 0);
+        const verified = Number(s.verifiedHumans || 0);
+
+        if (protectionOn) activeCount++;
+        if (online) onlineCount++;
+        totalBlocked += blocked;
+
+        const lp = s.listenPort || site.listenPort || "AUTO";
+        const tp = s.targetPort || site.targetPort || "AUTO";
+        const cmd = buildMenuCommand(site);
+
+        return `
+          <article class="site-card">
+            <div class="site-head">
+              <div class="site-domain">${escapeHtml(site.domain || id)}</div>
+              <div class="badges">
+                <span class="pill ${online ? "pill-online" : "pill-offline"}">${online ? "● VPS ONLINE" : "○ VPS OFFLINE"}</span>
+                <span class="pill ${protectionOn ? "pill-on" : "pill-off"}">${protectionOn ? "7-LAYER ON" : "SHIELD OFF"}</span>
+              </div>
+            </div>
+            <div class="meta-grid">
+              <div><div class="meta-label">Ports (Listen → Target)</div><div class="meta-value">${escapeHtml(lp)} → ${escapeHtml(tp)}</div></div>
+              <div><div class="meta-label">Rate Limit</div><div class="meta-value">${escapeHtml(site.rateLimit ?? 4)} req/sec</div></div>
+              <div><div class="meta-label">Sync Username</div><div class="meta-value">${escapeHtml(site.username || "")}</div></div>
+              <div><div class="meta-label">Sync Password</div><div class="meta-value">${escapeHtml(site.password || "")}</div></div>
+              <div><div class="meta-label">Total Requests</div><div class="meta-value">${total}</div></div>
+              <div><div class="meta-label">Blocked / Verified</div><div class="meta-value">${blocked} / ${verified}</div></div>
+            </div>
+            <div class="cmd-box">${escapeHtml(cmd)}</div>
+            <div class="card-actions">
+              <button type="button" class="btn ${protectionOn ? "btn-red" : "btn-green"}" data-action="toggle" data-id="${escapeHtml(id)}">
+                ${protectionOn ? "Turn Shield OFF" : "Turn Shield ON"}
+              </button>
+              <button type="button" class="btn btn-primary" data-action="copy-vps" data-id="${escapeHtml(id)}">Copy VPS Menu Command</button>
+              <button type="button" class="btn btn-dark" data-action="edit" data-id="${escapeHtml(id)}">Edit</button>
+              <button type="button" class="btn btn-danger-outline" data-action="delete" data-id="${escapeHtml(id)}">Delete</button>
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      document.getElementById("stat-total").textContent = String(entries.length);
+      document.getElementById("stat-active").textContent = String(activeCount);
+      document.getElementById("stat-online").textContent = String(onlineCount);
+      document.getElementById("stat-blocked").textContent = String(totalBlocked);
+    }
+
+    async function ensureKeysAndRender() {
+      await Promise.all(Object.values(sitesData || {}).map(async (site) => {
+        if (!site) return;
+        const key = await getCredKey(site.username, site.password);
+        if (key && sitesLoaded && syncLoaded) {
+          if ((!syncData[key] || syncData[key].protectionOn === undefined) && !autoHealedKeys.has(key)) {
+            autoHealedKeys.add(key);
+            syncSiteConfigToDb(site).catch(() => {});
+          }
+        }
+      }));
+      renderSites();
+    }
+
+    function renderAdmins() {
+      const entries = Object.entries(adminsData || {});
+      if (!entries.length) {
+        adminsList.innerHTML = `<div class="empty-state">Abhi koi extra admin nahi hai.</div>`;
+        return;
+      }
+      adminsList.innerHTML = entries.map(([k, v]) => `
+        <div class="admin-row">
+          <div><strong>${escapeHtml(typeof v === "string" ? v : (v?.email || k))}</strong></div>
+          <button type="button" class="btn btn-danger-outline btn-sm" data-admin-remove="${escapeHtml(k)}">Remove</button>
+        </div>
+      `).join("");
+    }
+
+    function cleanupListeners() {
+      if (unsubSites) unsubSites();
+      if (unsubSync) unsubSync();
+      if (unsubAdmins) unsubAdmins();
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+      unsubSites = unsubSync = unsubAdmins = heartbeatTimer = null;
+      sitesLoaded = syncLoaded = false;
+    }
+
+    async function checkAdminAccess(email) {
+      if (email === OWNER_EMAIL) return true;
+      try {
+        const snap = await get(ref(db, "admins"));
+        if (snap.exists()) {
+          for (const v of Object.values(snap.val())) {
+            if (typeof v === "string" && v.toLowerCase() === email) return true;
+            if (v && String(v.email || "").toLowerCase() === email) return true;
+          }
+        }
+      } catch {}
+      return false;
+    }
+
+    document.getElementById("google-login-btn").addEventListener("click", async () => {
+      authError.classList.add("hidden");
+      try { await signInWithPopup(auth, provider); }
+      catch (err) {
+        if (err?.code === "auth/popup-blocked") return signInWithRedirect(auth, provider);
+        authError.textContent = "Login error: " + (err?.message || err);
+        authError.classList.remove("hidden");
+      }
+    });
+    getRedirectResult(auth).catch(() => {});
+
+    const doLogout = async () => { cleanupListeners(); await signOut(auth); showToast("Logged out"); };
+    document.getElementById("logout-btn").addEventListener("click", doLogout);
+    document.getElementById("denied-logout-btn").addEventListener("click", doLogout);
+
+    onAuthStateChanged(auth, async (user) => {
+      cleanupListeners();
+      currentUser = user;
+      if (!user) {
+        authView.classList.remove("hidden"); deniedView.classList.add("hidden"); appView.classList.add("hidden");
+        return;
+      }
+      const email = String(user.email || "").toLowerCase();
+      if (!(await checkAdminAccess(email))) {
+        document.getElementById("denied-email-text").textContent = `${email} authorized nahi hai.`;
+        authView.classList.add("hidden"); deniedView.classList.remove("hidden"); appView.classList.add("hidden");
+        return;
+      }
+      isOwner = email === OWNER_EMAIL;
+      document.getElementById("user-email").textContent = email;
+      const roleEl = document.getElementById("user-role");
+      roleEl.textContent = isOwner ? "SUPER OWNER" : "ADMIN";
+      roleEl.classList.toggle("admin", !isOwner);
+      document.getElementById("tab-btn-admins").classList.toggle("hidden", !isOwner);
+
+      authView.classList.add("hidden"); deniedView.classList.add("hidden"); appView.classList.remove("hidden");
+
+      unsubSites = onValue(ref(db, "sites"), (snap) => { sitesData = snap.exists() ? snap.val() : {}; sitesLoaded = true; ensureKeysAndRender(); });
+      unsubSync = onValue(ref(db, "sync"), (snap) => { syncData = snap.exists() ? snap.val() : {}; syncLoaded = true; ensureKeysAndRender(); });
+      if (isOwner) unsubAdmins = onValue(ref(db, "admins"), (snap) => { adminsData = snap.exists() ? snap.val() : {}; renderAdmins(); });
+      heartbeatTimer = setInterval(renderSites, 10000);
+    });
+
+    document.getElementById("tab-btn-sites").addEventListener("click", () => {
+      document.getElementById("tab-btn-sites").classList.add("active");
+      document.getElementById("tab-btn-admins").classList.remove("active");
+      document.getElementById("tab-sites").classList.remove("hidden");
+      document.getElementById("tab-admins").classList.add("hidden");
+    });
+    document.getElementById("tab-btn-admins").addEventListener("click", () => {
+      if (!isOwner) return;
+      document.getElementById("tab-btn-admins").classList.add("active");
+      document.getElementById("tab-btn-sites").classList.remove("active");
+      document.getElementById("tab-admins").classList.remove("hidden");
+      document.getElementById("tab-sites").classList.add("hidden");
+    });
+
+    document.getElementById("auto-gen-btn").addEventListener("click", () => {
+      const c = generateCredentials();
+      document.getElementById("f-user").value = c.username;
+      document.getElementById("f-pass").value = c.password;
+      showToast("User/Pass generated!");
+    });
+
+    document.getElementById("add-site-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const domain = normalizeDomain(document.getElementById("f-domain").value);
+      const rateLimit = Number(document.getElementById("f-rate").value);
+      const username = safeArg(document.getElementById("f-user").value);
+      const password = safeArg(document.getElementById("f-pass").value);
+      if (!domain || !username || !password) return showToast("Saari details bharein!");
+
+      const credKey = await getCredKey(username, password);
+      const siteObj = { domain, listenPort: "auto", targetPort: "auto", rateLimit, username, password, credKey, protectionOn: true, createdAt: Date.now() };
+      await set(push(ref(db, "sites")), siteObj);
+      await syncSiteConfigToDb(siteObj);
+      document.getElementById("f-domain").value = "";
+      document.getElementById("f-user").value = "";
+      document.getElementById("f-pass").value = "";
+      showToast(`${domain} added!`);
+    });
+
+    sitesList.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-action]");
+      if (!btn) return;
+      const { action, id } = btn.dataset;
+      const site = sitesData[id];
+      if (!site) return;
+
+      if (action === "toggle") {
+        const nextOn = !(site.protectionOn !== undefined ? Boolean(site.protectionOn) : true);
+        await update(ref(db, `sites/${id}`), { protectionOn: nextOn, updatedAt: Date.now() });
+        await syncSiteConfigToDb({ ...site, protectionOn: nextOn });
+        showToast(nextOn ? "7-Layer Shield ON!" : "Shield OFF!");
+      } else if (action === "copy-vps") {
+        await copyText(buildMenuCommand(site), "VPS Menu Command copied!");
+      } else if (action === "edit") {
+        document.getElementById("e-id").value = id;
+        document.getElementById("e-domain").value = site.domain || "";
+        document.getElementById("e-listen").value = site.listenPort ?? "auto";
+        document.getElementById("e-target").value = site.targetPort ?? "auto";
+        document.getElementById("e-rate").value = site.rateLimit ?? 4;
+        document.getElementById("e-user").value = site.username || "";
+        document.getElementById("e-pass").value = site.password || "";
+        editModal.classList.remove("hidden");
+      } else if (action === "delete") {
+        if (!confirm(`"${site.domain}" delete karna hai?`)) return;
+        const oldKey = await getCredKey(site.username, site.password);
+        await remove(ref(db, `sites/${id}`));
+        if (oldKey) await remove(ref(db, `sync/${oldKey}`)).catch(() => {});
+        showToast("Deleted!");
+      }
+    });
+
+    document.getElementById("e-cancel-btn").addEventListener("click", () => editModal.classList.add("hidden"));
+    document.getElementById("e-gen-btn").addEventListener("click", () => {
+      const c = generateCredentials();
+      document.getElementById("e-user").value = c.username;
+      document.getElementById("e-pass").value = c.password;
+    });
+
+    document.getElementById("edit-site-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("e-id").value;
+      const prev = sitesData[id] || {};
+      const domain = normalizeDomain(document.getElementById("e-domain").value);
+      const listenPort = normalizePortInput(document.getElementById("e-listen").value);
+      const targetPort = normalizePortInput(document.getElementById("e-target").value);
+      const rateLimit = Number(document.getElementById("e-rate").value);
+      const username = safeArg(document.getElementById("e-user").value);
+      const password = safeArg(document.getElementById("e-pass").value);
+      if (listenPort === null || targetPort === null) return showToast("Port mein 'auto' ya 1-65535 dalein!");
+
+      const oldKey = await getCredKey(prev.username, prev.password);
+      const newKey = await getCredKey(username, password);
+      const updated = { ...prev, domain, listenPort, targetPort, rateLimit, username, password, credKey: newKey, updatedAt: Date.now() };
+      await update(ref(db, `sites/${id}`), updated);
+      if (oldKey && oldKey !== newKey) await remove(ref(db, `sync/${oldKey}`)).catch(() => {});
+      await syncSiteConfigToDb(updated);
+      editModal.classList.add("hidden");
+      showToast("Updated!");
+    });
+
+    document.getElementById("add-admin-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!isOwner) return;
+      const email = document.getElementById("admin-email-input").value.trim().toLowerCase();
+      if (!email) return;
+      await set(ref(db, `admins/${emailKeyComma(email)}`), { email, addedAt: Date.now() });
+      document.getElementById("admin-email-input").value = "";
+      showToast(`${email} added as admin!`);
+    });
+
+    adminsList.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-admin-remove]");
+      if (!btn || !isOwner) return;
+      if (!confirm("Admin remove karna hai?")) return;
+      await remove(ref(db, `admins/${btn.dataset.adminRemove}`));
+      showToast("Admin removed!");
+    });
+  </script>
+</body>
+</html>
